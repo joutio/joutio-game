@@ -1,3 +1,9 @@
+## [0.1.1](https://github.com/joutio/joutio-game/compare/v0.1.0...v0.1.1) (2026-12-03)
+
+### Bug Fixes
+
+* **db:** reuse the existing game_entry version column ([6b0467f](https://github.com/joutio/joutio-game/commit/6b0467ff98a1a37d3fe1b188196c0cd598085c5c))
+
 ## [0.1.0](https://github.com/joutio/joutio-game/compare/v0.0.3...v0.1.0) (2026-12-03)
 
 ### ⚠ BREAKING CHANGES

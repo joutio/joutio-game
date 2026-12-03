@@ -62,11 +62,23 @@ public class GameRoundEntity {
     @Column(name = "player2_points")
     private int player2Points;
 
+    @Column(name = "shown_at")
+    private Instant shownAt;
+
+    @Column(name = "reveal_at")
+    private Instant revealAt;
+
     @Column(name = "revealed_at")
     private Instant revealedAt;
 
     @Column(name = "answer_deadline_at")
     private Instant answerDeadlineAt;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "next_round_at")
+    private Instant nextRoundAt;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)

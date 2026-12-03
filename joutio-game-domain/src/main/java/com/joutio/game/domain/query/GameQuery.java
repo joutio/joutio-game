@@ -8,17 +8,16 @@ import java.time.Instant;
 import java.util.Set;
 
 public interface GameQuery {
-    record GetGameByIdQuery(String gameId) implements GameQuery {
-    }
 
     /**
-     * Parties en cours du joueur ({@link com.joutio.game.domain.model.ActiveGamesResponse}, humain ou bot), les plus
-     * récentes d'abord, puis chaque entrée et sortie en {@code EventEnvelope<ActiveGamesEventResponse>}.
+     * La partie ({@link com.joutio.game.domain.model.Game}), puis chacun de ses événements en
+     * {@code EventEnvelope<GameEvent>} versionné par sa séquence ({@code GameProjection}).
      */
-    record GetActiveGamesQuery(String playerId) implements GameQuery {
+    record GetGameQuery(String gameId) implements GameQuery {
     }
 
-    record GetGameEventsQuery(String gameId) implements GameQuery {
+    /** Parties en cours du joueur ({@code List<Game>}, humain ou bot), les plus récentes d'abord. Lue une fois. */
+    record GetActiveGamesQuery(String playerId) implements GameQuery {
     }
 
     /** Bilan des duels terminés de {@code playerId} contre {@code againstId} ({@link com.joutio.game.domain.model.HeadToHead}). */
@@ -26,7 +25,7 @@ public interface GameQuery {
     }
 
     /**
-     * L'historique d'un joueur en page de {@link com.joutio.game.domain.model.PlayerGameResponse} (ids, issue, scores),
+     * L'historique d'un joueur en {@link com.joutio.game.domain.model.PlayerGamesPage} de parties,
      * filtres facultatifs ({@code null} = aucun) : sujet, adversaire (quel que soit son côté), type d'adversaire
      * ({@link GamePlayerType#BOT} isole les entraînements), issue relative au joueur ({@link GameHistoryOutcome#ALL} =
      * toutes), ordre ({@code null} = {@link GameHistorySort#RECENT}).
@@ -41,13 +40,6 @@ public interface GameQuery {
             int page,
             int size
     ) implements GameQuery {
-    }
-
-    /**
-     * Résultat d'une partie vu par l'un de ses joueurs ({@link com.joutio.game.domain.model.GameResultResponse}) ;
-     * {@code GameAccessDeniedProblem} pour qui n'y a pas joué.
-     */
-    record GetGameResultQuery(String gameId, String playerId) implements GameQuery {
     }
 
     /**

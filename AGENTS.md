@@ -56,13 +56,20 @@ Lire : `../../AGENTS.md`, [`docs/backend/axon.md`](../../docs/backend/axon.md), 
 
 ## Lectures fournies (`GameQuery`)
 
+Standard de l'[avenant du 2026-12-03](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md#avenant-du-2026-12-03--le-record-du-domaine-et-ses-événements) :
+les lectures renvoient le record du domaine `Game`, tel que `GameProjection` le tient. Chaque `GameEvent` s'y applique
+(`Game.apply(event, séquence)`, `version` = séquence), puis la projection émet l'événement en `EventEnvelope` aux
+abonnés de `GetGameQuery` de la même partie, au commit. Aucun `*Response`, aucune lecture de l'event store. La table
+`round_entry` porte un **snapshot** de question (`answers`, `translations`, `image_url`, `image_alt`, `difficulty`) figé
+à la création : la revue montre la question telle qu'elle a été jouée.
+
 | Requête | Usage |
 |---|---|
-| `GetActiveGamesQuery(playerId)` | **liste du propriétaire** `ActiveGamesResponse` (parties `IN_PROGRESS` en ids, les plus récentes d'abord, `version` = compteur `list_version`), puis `EventEnvelope<ActiveGamesEventResponse>` : `Started` à la création, `Ended` à la fin ou à l'annulation, émis par `GameProjection` via `ActiveGamesService`. Le bot n'a pas de liste |
-| `GetPlayerHistoryQuery(playerId, topicId, opponentId, opponentType, outcome, sort, page, size)` | historique filtré (`outcome` relatif au joueur interrogé), en `PlayerHistoryResponse` de `PlayerGameResponse` (ids, issue et scores orientés, aucune question) : relayée telle quelle par le BFF |
+| `GetGameQuery(gameId)` | **requête vivante** (`game` au catalogue du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis ses événements |
+| `GetActiveGamesQuery(playerId)` | `List<Game>` des parties `IN_PROGRESS` du joueur, les plus récentes d'abord ; lue une fois (pas de liste vivante) |
+| `GetPlayerHistoryQuery(playerId, topicId, opponentId, opponentType, outcome, sort, page, size)` | historique filtré (`outcome` relatif au joueur interrogé), en `PlayerGamesPage` de `Game` ; le client oriente chaque partie |
 | `GetHeadToHeadQuery(playerId, againstId)` | bilan des duels terminés entre deux joueurs (`HeadToHead`), compté en base |
-| `GetGameEventsQuery(gameId)` | événements de la partie en `EventEnvelope` (via `GameEventStorePort` et son adaptateur) ; le mapping web est fait par le BFF. **Requête vivante** : `GameLiveStreamHandler` (groupe local `game-live`, `joutio.axon.local-groups`) émet chaque événement aux abonnés de la même partie, dans l'unité de travail de la commande |
-| `GetGameResultQuery(gameId, playerId)` | `GameResultResponse` vu par le lecteur, en ids (sujet, adversaire, Elo de départ), manches closes orientées vers lui ; `GameAccessDeniedProblem` (`403`) pour un tiers. La projection `round_entry` porte un **snapshot** de question (`answers`, `translations`, `image_url`, `image_alt`, `difficulty`) figé à la création — la revue montre la question telle qu'elle a été jouée, pas son état actuel dans theme |
+| `GetTopicCompletionQuery(playerId, topicId)` | questions du sujet déjà répondues par le joueur |
 | `GetPlayedQuestionIdsQuery(topicId, playerIds)` | questions déjà affichées aux joueurs (préparation de salle) |
 
 Événements consommés ailleurs : `GameCreatedEvent` (theme), `QuestionAnsweredEvent`

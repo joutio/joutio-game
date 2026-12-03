@@ -1,6 +1,7 @@
 package com.joutio.game.domain.event;
 
 import com.joutio.game.domain.model.*;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.List;
  * <b>suivante</b> ({@code firstRoundAt}, {@code revealAt}, {@code nextRoundAt}). Le client
  * n'anime qu'en direction de ces instants — il ne duplique aucune durée d'animation.
  */
-public interface GameEvent {
+public sealed interface GameEvent {
     String gameId();
 
     record GameCreatedEvent(
@@ -20,13 +21,13 @@ public interface GameEvent {
             String topicId,
             String player1Id,
             String player1Name,
-            String player2Id,
-            String player2Name,
+            @Nullable String player2Id,
+            @Nullable String player2Name,
             GamePlayerType player2Type,
             List<GameQuestion> questions,
-            BotDifficulty botDifficulty,
-            PlayerProgressSnapshot player1Progress,
-            PlayerProgressSnapshot player2Progress,
+            @Nullable BotDifficulty botDifficulty,
+            @Nullable PlayerProgressSnapshot player1Progress,
+            @Nullable PlayerProgressSnapshot player2Progress,
             Instant createdAt
     ) implements GameEvent {
     }
@@ -79,7 +80,7 @@ public interface GameEvent {
             Instant revealedAt,
             Instant answerDeadlineAt,
             /* Réponse tirée pour le bot (partie contre un bot), {@code null} entre humains. */
-            BotAnswer botAnswer
+            @Nullable BotAnswer botAnswer
     ) implements GameEvent {
     }
 
@@ -104,20 +105,20 @@ public interface GameEvent {
     record RoundClosedEvent(
             String gameId,
             GameRoundType closedRound,
-            GameRoundType nextRound,
+            @Nullable GameRoundType nextRound,
             GameQuestionChoice correctAnswer,
             Instant closedAt,
-            Instant nextRoundAt
+            @Nullable Instant nextRoundAt
     ) implements GameEvent {
     }
 
     record GameEndedEvent(
             String gameId,
-            String winnerId,
+            @Nullable String winnerId,
             String player1Id,
             String player1Name,
-            String player2Id,
-            String player2Name,
+            @Nullable String player2Id,
+            @Nullable String player2Name,
             String topicId,
             int player1FinalScore,
             int player2FinalScore,

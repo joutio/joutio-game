@@ -1,5 +1,7 @@
 package com.joutio.game.domain.model;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Map;
 
 /**
@@ -9,6 +11,6 @@ public record GameQuestionContent(
         String text,
         Map<GameQuestionChoice, String> answers,
         /** Description de l'image dans cette langue (lecteurs d'écran) ; {@code null} si absente. */
-        String imageAlt
+        @Nullable String imageAlt
 ) {
 }

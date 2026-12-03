@@ -24,6 +24,9 @@ public class GameEntity {
     @Column(name = "game_id", nullable = false)
     private String gameId;
 
+    @Column(name = "version", nullable = false)
+    private long version;
+
     @Column(name = "topic_id", nullable = false)
     private String topicId;
 
@@ -66,11 +69,20 @@ public class GameEntity {
     @Column(name = "winner_id")
     private String winnerId;
 
+    @Column(name = "forfeiter_id")
+    private String forfeiterId;
+
+    @Column(name = "cancel_reason", length = 32)
+    private String cancelReason;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     @Column(name = "started_at")
     private Instant startedAt;
+
+    @Column(name = "first_round_at")
+    private Instant firstRoundAt;
 
     @Column(name = "ended_at")
     private Instant endedAt;

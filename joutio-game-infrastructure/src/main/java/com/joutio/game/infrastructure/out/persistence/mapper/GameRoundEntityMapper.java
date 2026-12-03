@@ -33,8 +33,12 @@ public final class GameRoundEntityMapper {
                 .player2Points(entity.getPlayer2Points())
                 .player2TimeMs(entity.getPlayer2TimeMs())
                 .status(entity.getStatus())
+                .shownAt(entity.getShownAt())
+                .revealAt(entity.getRevealAt())
                 .revealedAt(entity.getRevealedAt())
                 .answerDeadlineAt(entity.getAnswerDeadlineAt())
+                .closedAt(entity.getClosedAt())
+                .nextRoundAt(entity.getNextRoundAt())
                 .answers(readJson(entity.getAnswersJson(), ANSWERS_TYPE))
                 .translations(readJson(entity.getTranslationsJson(), TRANSLATIONS_TYPE))
                 .imageUrl(entity.getImageUrl())
@@ -58,8 +62,12 @@ public final class GameRoundEntityMapper {
         entity.setPlayer2Points(round.player2Points());
         entity.setPlayer2TimeMs(round.player2TimeMs());
         entity.setStatus(round.status());
+        entity.setShownAt(round.shownAt());
+        entity.setRevealAt(round.revealAt());
         entity.setRevealedAt(round.revealedAt());
         entity.setAnswerDeadlineAt(round.answerDeadlineAt());
+        entity.setClosedAt(round.closedAt());
+        entity.setNextRoundAt(round.nextRoundAt());
         entity.setAnswersJson(writeJson(round.answers()));
         entity.setTranslationsJson(writeJson(round.translations()));
         entity.setImageUrl(round.imageUrl());

@@ -75,17 +75,6 @@ public interface GameExceptions {
         }
     }
 
-    /** Lecture d'une partie par qui n'y a pas joué. */
-    class GameAccessDeniedProblem extends GameProblem {
-        public GameAccessDeniedProblem(String gameId, String playerId) {
-            super(gameId, "urn:joutio:game:accessDenied",
-                    ProblemCategory.PERMISSION,
-                    "Game access denied",
-                    "Only the two players of the game can read it",
-                    Map.of("playerId", playerId));
-        }
-    }
-
     class PlayerNotInGameProblem extends GameProblem {
         public PlayerNotInGameProblem(String gameId, String playerId) {
             super(gameId, "urn:joutio:game:playerNotInGame",

@@ -15,6 +15,7 @@ public final class GameEntityMapper {
     public static Game toDomain(GameEntity entity) {
         return Game.builder()
                 .gameId(entity.getGameId())
+                .version(entity.getVersion())
                 .topicId(entity.getTopicId())
                 .player1Id(entity.getPlayer1Id())
                 .player1Name(entity.getPlayer1Name())
@@ -28,8 +29,11 @@ public final class GameEntityMapper {
                 .player1Score(entity.getPlayer1Score())
                 .player2Score(entity.getPlayer2Score())
                 .winnerId(entity.getWinnerId())
+                .forfeiterId(entity.getForfeiterId())
+                .cancelReason(entity.getCancelReason())
                 .createdAt(entity.getCreatedAt())
                 .startedAt(entity.getStartedAt())
+                .firstRoundAt(entity.getFirstRoundAt())
                 .endedAt(entity.getEndedAt())
                 .rounds(entity.getRounds().stream().map(GameRoundEntityMapper::toDomain).toList())
                 .build();
@@ -38,6 +42,7 @@ public final class GameEntityMapper {
     public static GameEntity toEntity(Game game) {
         GameEntity entity = new GameEntity();
         entity.setGameId(game.gameId());
+        entity.setVersion(game.version());
         entity.setTopicId(game.topicId());
         entity.setPlayer1Id(game.player1Id());
         entity.setPlayer1Name(game.player1Name());
@@ -51,8 +56,11 @@ public final class GameEntityMapper {
         entity.setPlayer1Score(game.player1Score());
         entity.setPlayer2Score(game.player2Score());
         entity.setWinnerId(game.winnerId());
+        entity.setForfeiterId(game.forfeiterId());
+        entity.setCancelReason(game.cancelReason());
         entity.setCreatedAt(game.createdAt());
         entity.setStartedAt(game.startedAt());
+        entity.setFirstRoundAt(game.firstRoundAt());
         entity.setEndedAt(game.endedAt());
         Optional.ofNullable(game.rounds()).orElse(List.of()).forEach(round -> entity.getRounds().add(
                 GameRoundEntityMapper.toEntity(round, entity)

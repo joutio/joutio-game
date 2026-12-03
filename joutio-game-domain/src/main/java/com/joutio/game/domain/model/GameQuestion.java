@@ -1,6 +1,7 @@
 package com.joutio.game.domain.model;
 
 import com.joutio.microservice.core.domain.model.i18n.Language;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 import java.util.Set;
@@ -13,8 +14,8 @@ import java.util.Set;
 public record GameQuestion(
         String questionId,
         Map<Language, GameQuestionContent> translations,
-        String imageUrl,
-        String difficulty,
+        @Nullable String imageUrl,
+        @Nullable String difficulty,
         GameQuestionChoice correctAnswer
 ) {
 

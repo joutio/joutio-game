@@ -1,3 +1,15 @@
+## [0.1.0](https://github.com/joutio/joutio-game/compare/v0.0.3...v0.1.0) (2026-12-03)
+
+### ⚠ BREAKING CHANGES
+
+* **query:** GetGameEventsQuery, GetGameResultQuery, the active games
+live list and their *Response records are removed; GetGameByIdQuery is
+renamed GetGameQuery. Requires joutio-parent 0.1.0.
+
+### Features
+
+* **query:** serve the game record and stream its domain events ([af0cde4](https://github.com/joutio/joutio-game/commit/af0cde49d2e846b7064debb1c8ec48250a9b2637))
+
 ## [0.0.3](https://github.com/joutio/joutio-game/compare/v0.0.2...v0.0.3) (2026-12-03)
 
 ### Performance Improvements

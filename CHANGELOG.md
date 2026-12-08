@@ -1,3 +1,9 @@
+## [0.1.2](https://github.com/joutio/joutio-game/compare/v0.1.1...v0.1.2) (2026-12-08)
+
+### Bug Fixes
+
+* **deps:** pin the published domain contracts ([ddb29ea](https://github.com/joutio/joutio-game/commit/ddb29eaf116fd40fea7687f64761779e0548342f))
+
 ## [0.1.1](https://github.com/joutio/joutio-game/compare/v0.1.0...v0.1.1) (2026-12-03)
 
 ### Bug Fixes

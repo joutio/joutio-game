@@ -25,7 +25,7 @@
         <dependency>
             <groupId>com.joutio</groupId>
             <artifactId>joutio-player-domain</artifactId>
-            <version>0.0.0</version>
+            <version>0.1.0</version>
             <scope>compile</scope>
         </dependency>
 
@@ -37,7 +37,7 @@
         <dependency>
             <groupId>com.joutio</groupId>
             <artifactId>joutio-identity-domain</artifactId>
-            <version>0.0.0</version>
+            <version>0.1.0</version>
         </dependency>
 
         <!-- TESTS (agrégats & sagas in-memory) -->

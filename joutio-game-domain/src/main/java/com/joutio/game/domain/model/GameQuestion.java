@@ -19,11 +19,6 @@ public record GameQuestion(
         GameQuestionChoice correctAnswer
 ) {
 
-    /** Langues disponibles pour cette question. */
-    public Set<Language> availableLanguages() {
-        return Set.copyOf(translations.keySet());
-    }
-
     /** Contenu dans la langue demandée, avec repli déterministe (FR, puis EN, puis premier). */
     public GameQuestionContent content(Language language) {
         GameQuestionContent content = translations.get(language);

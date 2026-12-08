@@ -110,11 +110,6 @@ public record Game(
         return next.toBuilder().version(version).build();
     }
 
-    /** {@code playerId} joue cette partie. */
-    public boolean hasPlayer(String playerId) {
-        return playerId.equals(player1Id) || playerId.equals(player2Id);
-    }
-
     private Game answered(GameEvent.QuestionAnsweredEvent answered) {
         boolean first = answered.playerId().equals(player1Id);
         Game next = withRound(answered.round(), round -> first

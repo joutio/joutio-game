@@ -32,12 +32,12 @@ public record GameRound(
         @Nullable Instant answerDeadlineAt,
         @Nullable Instant closedAt,
         @Nullable Instant nextRoundAt,
-        /** Réponses (repli FR), clé = choix (A-D). */
+        // Réponses (repli FR), clé = choix (A-D).
         Map<GameQuestionChoice, String> answers,
-        /** Contenus localisés (clé = langue). */
+        // Contenus localisés (clé = langue).
         Map<Language, GameQuestionContent> translations,
         @Nullable String imageUrl,
-        /** Description de l'image (repli FR). */
+        // Description de l'image (repli FR).
         @Nullable String imageAlt,
         @Nullable String difficulty
 ) {

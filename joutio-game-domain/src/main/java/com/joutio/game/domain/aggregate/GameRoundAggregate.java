@@ -84,12 +84,4 @@ public class GameRoundAggregate {
     public PlayerAnswer getAnswer(GamePlayer gamePlayer) {
         return answers.get(gamePlayer);
     }
-
-    public PlayerAnswer getPlayer1Answer() {
-        return getAnswer(GamePlayer.PLAYER_1);
-    }
-
-    public PlayerAnswer getPlayer2Answer() {
-        return getAnswer(GamePlayer.PLAYER_2);
-    }
 }

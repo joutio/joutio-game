@@ -1,3 +1,17 @@
+## [0.2.0](https://github.com/joutio/joutio-game/compare/v0.1.2...v0.2.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **game:** model the game as a DDD aggregate with domain facts
+
+### Bug Fixes
+
+* **deps:** pin the published joutio-parent 0.3.0 ([67560f2](https://github.com/joutio/joutio-game/commit/67560f2dec95fd1ca1fafe2538af4b281fb1dc49))
+
+### Code Refactoring
+
+* **game:** model the game as a DDD aggregate with domain facts ([5e9c00b](https://github.com/joutio/joutio-game/commit/5e9c00bd33f1f65709581a6a7d0964edfa1533ba))
+
 ## [0.1.2](https://github.com/joutio/joutio-game/compare/v0.1.1...v0.1.2) (2026-12-08)
 
 ### Bug Fixes

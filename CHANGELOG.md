@@ -1,3 +1,13 @@
+## [0.3.0](https://github.com/joutio/joutio-game/compare/v0.2.0...v0.3.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **game:** model the game with value objects and jMolecules stereotypes
+
+### Code Refactoring
+
+* **game:** model the game with value objects and jMolecules stereotypes ([fd533f6](https://github.com/joutio/joutio-game/commit/fd533f6e4155861758e58a6c90c27e95a6dfd30d))
+
 ## [0.2.0](https://github.com/joutio/joutio-game/compare/v0.1.2...v0.2.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES

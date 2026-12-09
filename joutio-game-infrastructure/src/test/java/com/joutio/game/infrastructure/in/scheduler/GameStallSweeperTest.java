@@ -1,7 +1,8 @@
 package com.joutio.game.infrastructure.in.scheduler;
 
+import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.command.GameCommand;
-import com.joutio.game.domain.model.GameDeadline;
+import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.Test;
@@ -24,17 +25,17 @@ class GameStallSweeperTest {
 
     @Test
     void sweepCancelsStalledGames() {
-        when(repository.findStalledInProgressIds(any(Instant.class))).thenReturn(List.of("game-1"));
+        when(repository.findStalledGames(any(Instant.class))).thenReturn(List.of(new GameIdentifier("game-1")));
         when(commandGateway.send(any())).thenReturn(CompletableFuture.completedFuture(null));
 
         sweeper.sweep();
 
-        verify(commandGateway).send(new GameCommand.CancelGameCommand("game-1", GameDeadline.GAME_STALLED_REASON));
+        verify(commandGateway).send(new GameCommand.CancelGameCommand(new GameIdentifier("game-1"), CancelReason.GAME_STALLED));
     }
 
     @Test
     void sweepIsNoOpWithoutStalledGames() {
-        when(repository.findStalledInProgressIds(any(Instant.class))).thenReturn(List.of());
+        when(repository.findStalledGames(any(Instant.class))).thenReturn(List.of());
 
         sweeper.sweep();
 

@@ -1,26 +1,34 @@
 package com.joutio.game.infrastructure.out.persistence.adapter;
 
-import com.joutio.game.domain.model.HeadToHead;
-import com.joutio.game.domain.model.Game;
-import com.joutio.game.domain.model.GameHistoryOutcome;
-import com.joutio.game.domain.model.GameHistorySort;
-import com.joutio.game.domain.model.GamePlayerType;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.QuestionIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.model.GameStatus;
-import com.joutio.game.domain.model.PlayerGamesPage;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.model.RoundStatus;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
-import com.joutio.game.infrastructure.out.persistence.entity.GameEntity;
-import com.joutio.game.infrastructure.out.persistence.mapper.GameEntityMapper;
+import com.joutio.game.domain.query.Game;
+import com.joutio.game.domain.query.GameOutcome;
+import com.joutio.game.domain.query.HeadToHead;
+import com.joutio.game.infrastructure.out.persistence.entity.GameJpaEntity;
+import com.joutio.game.infrastructure.out.persistence.entity.GameParticipantJpaEntity;
+import com.joutio.game.infrastructure.out.persistence.entity.GameRoundJpaEntity;
+import com.joutio.game.infrastructure.out.persistence.entity.RoundAnswerJpaEntity;
+import com.joutio.game.infrastructure.out.persistence.mapper.GameJpaEntityMapper;
 import com.joutio.game.infrastructure.out.persistence.repository.GameJpaRepository;
-import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.Expression;
-import jakarta.persistence.criteria.Path;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
+import com.joutio.game.infrastructure.out.persistence.repository.GameParticipantJpaRepository;
+import com.joutio.game.infrastructure.out.persistence.repository.GameRoundJpaRepository;
+import com.joutio.game.infrastructure.out.persistence.repository.RoundAnswerJpaRepository;
+import com.joutio.microservice.core.domain.model.search.FilterOperator;
+import com.joutio.microservice.core.domain.model.search.SortDirection;
+import com.joutio.microservice.core.infrastructure.adapter.AnnotationSearchableEntity;
+import com.joutio.microservice.core.infrastructure.adapter.JpaSearchAdapter;
+import com.joutio.microservice.core.infrastructure.in.api.request.FilterRequest;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.request.SortRequest;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import org.jmolecules.architecture.hexagonal.SecondaryAdapter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,172 +39,140 @@ import java.util.List;
 import java.util.Optional;
 
 @Component
+@SecondaryAdapter
 public class GameRepositoryAdapter implements GameRepositoryPort {
 
-    private final GameJpaRepository gameJpaRepository;
+    private static final String DELETED_PLAYER_NAME = "Joueur supprimé";
+    private static final String PLAYER_ID = "playerId";
+    private static final SortRequest MOST_RECENT_FIRST = new SortRequest("createdAt", SortDirection.DESC);
 
-    public GameRepositoryAdapter(GameJpaRepository gameJpaRepository) {
-        this.gameJpaRepository = gameJpaRepository;
+    private final GameJpaRepository games;
+    private final GameParticipantJpaRepository participants;
+    private final GameRoundJpaRepository rounds;
+    private final RoundAnswerJpaRepository answers;
+    private final JpaSearchAdapter<GameParticipantJpaEntity> history;
+
+    public GameRepositoryAdapter(GameJpaRepository games,
+                                 GameParticipantJpaRepository participants,
+                                 GameRoundJpaRepository rounds,
+                                 RoundAnswerJpaRepository answers) {
+        this.games = games;
+        this.participants = participants;
+        this.rounds = rounds;
+        this.answers = answers;
+        this.history = new JpaSearchAdapter<>(participants,
+                new AnnotationSearchableEntity(GameParticipantJpaEntity.class));
     }
 
     @Override
     @Transactional
     public void save(Game game) {
-        gameJpaRepository.save(GameEntityMapper.toEntity(game));
+        games.save(GameJpaEntityMapper.toEntity(game));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Game> findById(String gameId) {
-        return gameJpaRepository.findById(gameId).map(GameEntityMapper::toDomain);
+    public Optional<Game> findById(GameIdentifier gameId) {
+        return games.findById(gameId.value()).map(GameJpaEntityMapper::toDomain);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Game> findActiveHumanGameByPlayerId(String playerId) {
-        return gameJpaRepository.findActiveGamesByPlayerId(
-                        playerId,
-                        GameStatus.IN_PROGRESS,
-                        GamePlayerType.HUMAN
-                ).stream()
-                .findFirst()
-                .map(GameEntityMapper::toDomain);
+    public Optional<Game> findActiveHumanGame(PlayerIdentifier playerId) {
+        return participants.findFirstByPlayerIdAndStatusAndOpponentTypeOrderByCreatedAtDesc(
+                        playerId.value(), GameStatus.IN_PROGRESS, PlayerType.HUMAN.name())
+                .map(participant -> GameJpaEntityMapper.toDomain(participant.getGame()));
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Game> findInProgressGamesByPlayerId(String playerId) {
-        return gameJpaRepository
-                .findInProgressGamesByPlayerId(playerId, GameStatus.IN_PROGRESS)
+    public List<Game> findInProgressGames(PlayerIdentifier playerId) {
+        return participants.findByPlayerIdAndStatusOrderByCreatedAtDesc(playerId.value(), GameStatus.IN_PROGRESS)
                 .stream()
-                .map(GameEntityMapper::toDomain)
+                .map(participant -> GameJpaEntityMapper.toDomain(participant.getGame()))
+                .toList();
+    }
+
+    /** La recherche du client, restreinte aux parties du joueur ; plus récentes d'abord sans tri demandé. */
+    @Override
+    @Transactional(readOnly = true)
+    public SearchResponse<Game> findPlayerHistory(PlayerIdentifier playerId, SearchRequest request) {
+        List<FilterRequest> filters = new ArrayList<>();
+        List<SortRequest> sorts = new ArrayList<>();
+        if (request.filters() != null) {
+            for (FilterRequest filter : request.filters()) {
+                if (!PLAYER_ID.equals(filter.property())) {
+                    filters.add(filter);
+                }
+            }
+        }
+        filters.add(new FilterRequest(PLAYER_ID, FilterOperator.EQUALS, playerId.value(), null, null));
+        if (request.sorts() != null) {
+            sorts.addAll(request.sorts());
+        }
+        if (sorts.isEmpty()) {
+            sorts.add(MOST_RECENT_FIRST);
+        }
+
+        return history.findAll(new SearchRequest(filters, sorts, request.page()))
+                .map(participant -> GameJpaEntityMapper.toDomain(participant.getGame()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public HeadToHead countHeadToHead(PlayerIdentifier playerId, PlayerIdentifier againstId) {
+        int wins = countOutcome(playerId, againstId, GameOutcome.WIN);
+        int losses = countOutcome(playerId, againstId, GameOutcome.LOSS);
+        int draws = countOutcome(playerId, againstId, GameOutcome.DRAW);
+        return new HeadToHead(wins + losses + draws, wins, losses, draws);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int countAnsweredQuestions(PlayerIdentifier playerId, TopicIdentifier topicId) {
+        List<RoundAnswerJpaEntity> answered =
+                answers.findByPlayerIdAndRoundGameTopicIdAndChoiceIsNotNull(playerId.value(), topicId.value());
+        return (int) answered.stream()
+                .map(answer -> answer.getRound().getQuestionId())
+                .distinct()
+                .count();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<QuestionIdentifier> findPlayedQuestionIds(TopicIdentifier topicId,
+                                                          Collection<PlayerIdentifier> playerIds) {
+        List<String> players = playerIds.stream().map(PlayerIdentifier::value).toList();
+        List<GameRoundJpaEntity> played = rounds.findDistinctByGameTopicIdAndStatusNotAndGameParticipantsPlayerIdIn(
+                topicId.value(), RoundStatus.CREATED, players);
+        return played.stream()
+                .map(GameRoundJpaEntity::getQuestionId)
+                .distinct()
+                .map(QuestionIdentifier::new)
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PlayerGamesPage findPlayerGames(String playerId,
-                                           String topicId,
-                                           String opponentId,
-                                           GamePlayerType opponentType,
-                                           GameHistoryOutcome outcome,
-                                           GameHistorySort sort,
-                                           int page,
-                                           int size) {
-        GameHistorySort order = sort == null ? GameHistorySort.RECENT : sort;
-        Page<GameEntity> result = gameJpaRepository.findAll(
-                playerGamesSpecification(playerId, topicId, opponentId, opponentType, outcome, order),
-                PageRequest.of(page, size, chronologicalSort(order)));
-        return PlayerGamesPage.builder()
-                .games(result.getContent().stream().map(GameEntityMapper::toDomain).toList())
-                .page(result.getNumber())
-                .size(result.getSize())
-                .totalElements(result.getTotalElements())
-                .totalPages(result.getTotalPages())
-                .build();
+    public List<GameIdentifier> findStalledGames(Instant before) {
+        return games.findByStatusAndLastScheduledAtBefore(GameStatus.IN_PROGRESS, before).stream()
+                .map(GameJpaEntity::getGameId)
+                .map(GameIdentifier::new)
+                .toList();
     }
 
-    /**
-     * Filtres de l'historique d'un joueur (tous optionnels hors participation). L'issue est
-     * <b>relative au joueur interrogé</b> : {@code WIN}/{@code LOSS} se lisent sur le vainqueur,
-     * jamais sur un côté fixe. Le tri {@link GameHistorySort#SCORE} impose son ordre ici (une
-     * expression {@code case} sur le côté du joueur ne peut pas être portée par un {@link Sort}),
-     * et jamais sur la requête de comptage.
-     */
-    private static Specification<GameEntity> playerGamesSpecification(String playerId,
-                                                                     String topicId,
-                                                                     String opponentId,
-                                                                     GamePlayerType opponentType,
-                                                                     GameHistoryOutcome outcome,
-                                                                     GameHistorySort sort) {
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.or(
-                    cb.equal(root.get("player1Id"), playerId),
-                    cb.equal(root.get("player2Id"), playerId)));
-            if (topicId != null && !topicId.isBlank()) {
-                predicates.add(cb.equal(root.get("topicId"), topicId));
-            }
-            if (opponentId != null && !opponentId.isBlank()) {
-                predicates.add(cb.or(
-                        cb.equal(root.get("player1Id"), opponentId),
-                        cb.equal(root.get("player2Id"), opponentId)));
-            }
-            if (opponentType != null) {
-                predicates.add(cb.equal(root.get("opponent"), opponentType));
-            }
-            if (outcome != null && outcome != GameHistoryOutcome.ALL) {
-                predicates.add(outcomePredicate(root, cb, playerId, outcome));
-            }
-            if (sort == GameHistorySort.SCORE && !Long.class.equals(query.getResultType())) {
-                query.orderBy(cb.desc(myScore(root, cb, playerId)), cb.asc(root.get("gameId")));
-            }
-            return cb.and(predicates.toArray(Predicate[]::new));
-        };
-    }
-
-    private static Predicate outcomePredicate(Root<GameEntity> root,
-                                              CriteriaBuilder cb,
-                                              String playerId,
-                                              GameHistoryOutcome outcome) {
-        Path<GameStatus> status = root.get("status");
-        Path<String> winnerId = root.get("winnerId");
-        return switch (outcome) {
-            case WIN -> cb.and(cb.equal(status, GameStatus.FINISHED), cb.equal(winnerId, playerId));
-            case LOSS -> cb.and(
-                    cb.equal(status, GameStatus.FINISHED),
-                    cb.isNotNull(winnerId),
-                    cb.notEqual(winnerId, playerId));
-            case DRAW -> cb.and(cb.equal(status, GameStatus.FINISHED), cb.isNull(winnerId));
-            case IN_PROGRESS -> cb.equal(status, GameStatus.IN_PROGRESS);
-            case CANCELLED -> cb.equal(status, GameStatus.CANCELED);
-            case ALL -> cb.conjunction();
-        };
-    }
-
-    /** Score du joueur interrogé, quel que soit son côté dans la partie. */
-    private static Expression<Integer> myScore(Root<GameEntity> root,
-                                               CriteriaBuilder cb,
-                                               String playerId) {
-        return cb.<Integer>selectCase()
-                .when(cb.equal(root.get("player1Id"), playerId), root.<Integer>get("player1Score"))
-                .otherwise(root.<Integer>get("player2Score"));
-    }
-
-    private static Sort chronologicalSort(GameHistorySort sort) {
-        if (sort == GameHistorySort.OLDEST) {
-            return Sort.by(Sort.Order.asc("createdAt"), Sort.Order.asc("gameId"));
+    @Override
+    @Transactional
+    public void anonymizePlayer(PlayerIdentifier playerId) {
+        List<GameParticipantJpaEntity> rows = participants.findByPlayerId(playerId.value());
+        for (GameParticipantJpaEntity row : rows) {
+            row.setPlayerName(DELETED_PLAYER_NAME);
         }
-        if (sort == GameHistorySort.SCORE) {
-            // Ordre porté par la Specification (expression `case`), jamais par le pageable.
-            return Sort.unsorted();
-        }
-        return Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("gameId"));
+        participants.saveAll(rows);
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public int countAnsweredQuestions(String playerId, String topicId) {
-        return (int) gameJpaRepository.countAnsweredQuestions(playerId, topicId);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public HeadToHead countHeadToHead(String playerId, String againstId) {
-        Object[] row = gameJpaRepository.countHeadToHead(playerId, againstId).getFirst();
-        return new HeadToHead(((Number) row[0]).intValue(), ((Number) row[1]).intValue(),
-                ((Number) row[2]).intValue(), ((Number) row[3]).intValue());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<String> findPlayedQuestionIds(String topicId, Collection<String> playerIds) {
-        return gameJpaRepository.findPlayedQuestionIds(topicId, playerIds);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<String> findStalledInProgressIds(Instant before) {
-        return gameJpaRepository.findStalledInProgressIds(before);
+    private int countOutcome(PlayerIdentifier playerId, PlayerIdentifier againstId, GameOutcome outcome) {
+        return participants.countByPlayerIdAndOpponentIdAndOutcome(playerId.value(), againstId.value(),
+                outcome.name());
     }
 }

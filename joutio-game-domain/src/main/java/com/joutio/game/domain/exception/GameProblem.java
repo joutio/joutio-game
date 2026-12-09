@@ -2,21 +2,20 @@ package com.joutio.game.domain.exception;
 
 import com.joutio.microservice.core.domain.exception.BaseProblem;
 import com.joutio.microservice.core.domain.exception.ProblemCategory;
+import com.joutio.game.domain.identifier.GameIdentifier;
 import lombok.Getter;
 
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Classe de base pour toutes les exceptions métier liées au domaine Game
- */
+/** Base des problèmes métier de game : chacun porte la partie concernée. */
 @Getter
 public abstract class GameProblem extends BaseProblem {
 
-    private final String gameId;
+    private final GameIdentifier gameId;
 
     protected GameProblem(
-            String gameId,
+            GameIdentifier gameId,
             String type,
             ProblemCategory category,
             String title,
@@ -33,7 +32,7 @@ public abstract class GameProblem extends BaseProblem {
     }
 
     protected GameProblem(
-            String gameId,
+            GameIdentifier gameId,
             String type,
             String title,
             String detail,
@@ -49,7 +48,7 @@ public abstract class GameProblem extends BaseProblem {
     }
 
     protected GameProblem(
-            String gameId,
+            GameIdentifier gameId,
             String type,
             String title,
             String detail) {
@@ -64,7 +63,7 @@ public abstract class GameProblem extends BaseProblem {
     }
 
     protected GameProblem(
-            String gameId,
+            GameIdentifier gameId,
             String type,
             String title) {
         this(
@@ -76,12 +75,12 @@ public abstract class GameProblem extends BaseProblem {
         );
     }
 
-    private static Map<String, Object> mergeContext(Map<String, Object> context, String gameId) {
+    private static Map<String, Object> mergeContext(Map<String, Object> context, GameIdentifier gameId) {
         Map<String, Object> merged = new HashMap<>();
         if (context != null) {
             merged.putAll(context);
         }
-        merged.put("gameId", gameId);
+        merged.put("gameId", String.valueOf(gameId));
         return merged;
     }
 

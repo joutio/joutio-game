@@ -1,6 +1,8 @@
 package com.joutio.game.domain.event;
 
+import com.joutio.game.domain.identifier.*;
 import com.joutio.game.domain.model.*;
+import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
@@ -13,18 +15,18 @@ import java.util.List;
  * <b>suivante</b> ({@code firstRoundAt}, {@code revealAt}, {@code nextRoundAt}). Le client
  * n'anime qu'en direction de ces instants — il ne duplique aucune durée d'animation.
  */
-public sealed interface GameEvent {
-    String gameId();
+public sealed interface GameEvent extends DomainEvent {
+    GameIdentifier gameId();
 
     record GameCreatedEvent(
-            String gameId,
-            String topicId,
-            String player1Id,
+            GameIdentifier gameId,
+            TopicIdentifier topicId,
+            PlayerIdentifier player1Id,
             String player1Name,
-            @Nullable String player2Id,
+            PlayerIdentifier player2Id,
             @Nullable String player2Name,
-            GamePlayerType player2Type,
-            List<GameQuestion> questions,
+            PlayerType player2Type,
+            List<QuestionSnapshot> questions,
             @Nullable BotDifficulty botDifficulty,
             @Nullable PlayerProgressSnapshot player1Progress,
             @Nullable PlayerProgressSnapshot player2Progress,
@@ -33,15 +35,15 @@ public sealed interface GameEvent {
     }
 
     record GameStartedEvent(
-            String gameId,
+            GameIdentifier gameId,
             Instant startedAt,
             Instant firstRoundAt
     ) implements GameEvent {
     }
 
     record GameCancelledEvent(
-            String gameId,
-            String reason,
+            GameIdentifier gameId,
+            CancelReason reason,
             Instant cancelledAt
     ) implements GameEvent {
     }
@@ -51,8 +53,8 @@ public sealed interface GameEvent {
      * est porté par le {@link GameEndedEvent} qui suit.
      */
     record GameForfeitedEvent(
-            String gameId,
-            String forfeiterId,
+            GameIdentifier gameId,
+            PlayerIdentifier forfeiterId,
             Instant forfeitedAt
     ) implements GameEvent {
     }
@@ -62,9 +64,8 @@ public sealed interface GameEvent {
      * seront révélées et le chrono armé.
      */
     record RoundStartedEvent(
-            String gameId,
-            GameRoundType round,
-            GameQuestion question,
+            GameIdentifier gameId,
+            RoundIdentifier round,
             Instant shownAt,
             Instant revealAt
     ) implements GameEvent {
@@ -75,22 +76,20 @@ public sealed interface GameEvent {
      * C'est le « timer started » du round, et le seul moment où répondre devient possible.
      */
     record QuestionRevealedEvent(
-            String gameId,
-            GameRoundType round,
+            GameIdentifier gameId,
+            RoundIdentifier round,
             Instant revealedAt,
-            Instant answerDeadlineAt,
-            /* Réponse tirée pour le bot (partie contre un bot), {@code null} entre humains. */
-            @Nullable BotAnswer botAnswer
+            Instant answerDeadlineAt
     ) implements GameEvent {
     }
 
     record QuestionAnsweredEvent(
-            String gameId,
-            GameRoundType round,
-            String questionId,
-            String playerId,
-            GamePlayerType playerType,
-            GameQuestionChoice choice,
+            GameIdentifier gameId,
+            RoundIdentifier round,
+            QuestionIdentifier questionId,
+            PlayerIdentifier playerId,
+            PlayerType playerType,
+            Choice choice,
             boolean correct,
             Instant answeredAt,
             int pointsEarned,
@@ -103,23 +102,23 @@ public sealed interface GameEvent {
      * (null si c'était le dernier).
      */
     record RoundClosedEvent(
-            String gameId,
-            GameRoundType closedRound,
-            @Nullable GameRoundType nextRound,
-            GameQuestionChoice correctAnswer,
+            GameIdentifier gameId,
+            RoundIdentifier closedRound,
+            @Nullable RoundIdentifier nextRound,
+            Choice correctAnswer,
             Instant closedAt,
             @Nullable Instant nextRoundAt
     ) implements GameEvent {
     }
 
     record GameEndedEvent(
-            String gameId,
-            @Nullable String winnerId,
-            String player1Id,
+            GameIdentifier gameId,
+            @Nullable PlayerIdentifier winnerId,
+            PlayerIdentifier player1Id,
             String player1Name,
-            @Nullable String player2Id,
+            PlayerIdentifier player2Id,
             @Nullable String player2Name,
-            String topicId,
+            TopicIdentifier topicId,
             int player1FinalScore,
             int player2FinalScore,
             int player1CorrectAnswers,

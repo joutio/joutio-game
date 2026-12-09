@@ -1,10 +1,14 @@
 package com.joutio.game.domain.command;
 
+import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.model.BotDifficulty;
-import com.joutio.game.domain.model.GamePlayerType;
-import com.joutio.game.domain.model.GameQuestion;
-import com.joutio.game.domain.model.GameQuestionChoice;
-import com.joutio.game.domain.model.GameRoundType;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.model.QuestionSnapshot;
+import com.joutio.game.domain.model.Choice;
+import com.joutio.game.domain.identifier.RoundIdentifier;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
@@ -12,7 +16,7 @@ import java.time.Instant;
 import java.util.List;
 
 public interface GameCommand {
-    String gameId();
+    GameIdentifier gameId();
 
     /**
      * Crée une partie avec les deux joueurs déclarés. {@code player2Id} est toujours requis :
@@ -27,17 +31,17 @@ public interface GameCommand {
      * création : l'écran de résultat l'affiche au lieu de la progression courante du compte.</p>
      */
     record CreateGameCommand(
-            @TargetAggregateIdentifier String gameId,
-            String topicId,
-            String player1Id,
+            @TargetAggregateIdentifier GameIdentifier gameId,
+            TopicIdentifier topicId,
+            PlayerIdentifier player1Id,
             String player1Name,
-            String player2Id,
+            PlayerIdentifier player2Id,
             String player2Name,
-            GamePlayerType player2Type,
+            PlayerType player2Type,
             BotDifficulty botDifficulty,
             PlayerProgressSnapshot player1Progress,
             PlayerProgressSnapshot player2Progress,
-            List<GameQuestion> questions
+            List<QuestionSnapshot> questions
     ) implements GameCommand {
     }
 
@@ -45,8 +49,8 @@ public interface GameCommand {
      * Un joueur abandonne une partie en cours : l'adversaire est déclaré vainqueur.
      */
     record ForfeitGameCommand(
-            @TargetAggregateIdentifier String gameId,
-            String playerId
+            @TargetAggregateIdentifier GameIdentifier gameId,
+            PlayerIdentifier playerId
     ) implements GameCommand {
     }
 
@@ -54,21 +58,19 @@ public interface GameCommand {
      * Clôt la partie au score (fin normale après le dernier round, ou expiration serveur).
      */
     record EndGameCommand(
-            @TargetAggregateIdentifier String gameId
+            @TargetAggregateIdentifier GameIdentifier gameId
     ) implements GameCommand {
     }
 
-    /**
-     * Annulation système avant démarrage (expiration) — distincte de la sortie joueur.
-     */
+    /** Annule la partie sans vainqueur, pour le motif {@code reason}. */
     record CancelGameCommand(
-            @TargetAggregateIdentifier String gameId,
-            String reason
+            @TargetAggregateIdentifier GameIdentifier gameId,
+            CancelReason reason
     ) implements GameCommand {
     }
 
     record StartRoundCommand(
-            @TargetAggregateIdentifier String gameId
+            @TargetAggregateIdentifier GameIdentifier gameId
     ) implements GameCommand {
     }
 
@@ -77,7 +79,7 @@ public interface GameCommand {
      * la phase de lecture — jamais par le client, afin de rester autoritaire sur le temps.
      */
     record RevealQuestionCommand(
-            @TargetAggregateIdentifier String gameId
+            @TargetAggregateIdentifier GameIdentifier gameId
     ) implements GameCommand {
     }
 
@@ -87,43 +89,29 @@ public interface GameCommand {
      * ({@code RoundMismatchProblem}), un renvoi tardif n'atteint donc jamais la manche suivante.
      */
     record AnswerQuestionCommand(
-            @TargetAggregateIdentifier String gameId,
-            String playerId,
-            GameRoundType round,
-            GameQuestionChoice choice,
-            /** Réception par le BFF. */
+            @TargetAggregateIdentifier GameIdentifier gameId,
+            PlayerIdentifier playerId,
+            RoundIdentifier round,
+            Choice choice,
+            /** Réception par le BFF ; pour le bot, l'instant prévu de sa réponse. */
             Instant timestamp,
             /**
              * Temps de réflexion mesuré par le client depuis l'affichage réel des réponses (ms), {@code null} s'il
-             * ne l'envoie pas : le temps serveur fait alors foi ({@link GameRules#retainedAnswerMs}).
+             * ne l'envoie pas : le temps serveur fait alors foi ({@link Rules#retainedAnswerMs}).
              */
             Long clientElapsedMs
     ) implements GameCommand {
     }
 
     record CloseRoundCommand(
-            @TargetAggregateIdentifier String gameId
+            @TargetAggregateIdentifier GameIdentifier gameId
     ) implements GameCommand {
     }
 
-    /**
-     * Le bot donne la réponse tirée à la révélation de {@code round} (choix et instant gardés par l'agrégat). Émise par
-     * la saga à l'instant de la réponse ; sans effet si le bot a déjà répondu ou si la manche n'est plus ouverte.
-     */
-    record BotAnswerCommand(
-            @TargetAggregateIdentifier String gameId,
-            GameRoundType round
-    ) implements GameCommand {
-    }
-
-    /**
-     * Échéance de {@code round} : chaque réponse manquante est enregistrée, celle tirée pour le bot, vide à l'échéance
-     * pour un humain. Sans effet si la manche n'est plus ouverte. Le bot ne perd donc jamais sa réponse, quel que soit
-     * l'ordre d'arrivée des deadlines sous charge.
-     */
+    /** Échéance de {@code round} : chaque participant qui n'a pas répondu reçoit une réponse vide, comptée fausse. */
     record ExpireRoundCommand(
-            @TargetAggregateIdentifier String gameId,
-            GameRoundType round
+            @TargetAggregateIdentifier GameIdentifier gameId,
+            RoundIdentifier round
     ) implements GameCommand {
     }
 }

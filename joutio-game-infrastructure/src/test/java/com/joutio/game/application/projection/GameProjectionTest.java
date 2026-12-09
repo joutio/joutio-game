@@ -1,8 +1,12 @@
 package com.joutio.game.application.projection;
 
+import com.joutio.game.domain.model.CancelReason;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.model.Game;
-import com.joutio.game.domain.model.GamePlayerType;
+import com.joutio.game.domain.query.Game;
+import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.GameStatus;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.GameQuery.GetGameQuery;
@@ -19,7 +23,6 @@ import java.util.function.Predicate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -35,22 +38,22 @@ class GameProjectionTest {
 
     @Test
     void createsTheGameAtTheCreationSequence() {
-        projection.on(new GameEvent.GameCreatedEvent("game-1", "topic-1", "p1", "Alpha", "p2", "Bravo",
-                GamePlayerType.HUMAN, List.of(), null, null, null, AT), 0, AT);
+        projection.on(new GameEvent.GameCreatedEvent(new GameIdentifier("game-1"), new TopicIdentifier("topic-1"), new PlayerIdentifier("p1"), "Alpha", new PlayerIdentifier("p2"), "Bravo",
+                PlayerType.HUMAN, List.of(), null, null, null, AT), 0, AT);
 
         ArgumentCaptor<Game> saved = ArgumentCaptor.forClass(Game.class);
         verify(games).save(saved.capture());
-        assertEquals("game-1", saved.getValue().gameId());
+        assertEquals(new GameIdentifier("game-1"), saved.getValue().gameId());
         assertEquals(0, saved.getValue().version());
     }
 
     @SuppressWarnings("unchecked")
     @Test
     void appliesTheEventThenEmitsItToTheSubscribersOfTheGame() {
-        Game game = Game.builder().gameId("game-1").version(4).status(GameStatus.IN_PROGRESS).rounds(List.of())
+        Game game = Game.builder().gameId(new GameIdentifier("game-1")).version(4).status(GameStatus.IN_PROGRESS).rounds(List.of())
                 .build();
-        when(games.findById("game-1")).thenReturn(Optional.of(game));
-        GameEvent.GameCancelledEvent cancelled = new GameEvent.GameCancelledEvent("game-1", "GAME_STALLED", AT);
+        when(games.findById(new GameIdentifier("game-1"))).thenReturn(Optional.of(game));
+        GameEvent.GameCancelledEvent cancelled = new GameEvent.GameCancelledEvent(new GameIdentifier("game-1"), CancelReason.GAME_STALLED, AT);
 
         projection.on(cancelled, 5, AT);
 
@@ -61,7 +64,7 @@ class GameProjectionTest {
         ArgumentCaptor<Predicate<GetGameQuery>> filter = ArgumentCaptor.forClass(Predicate.class);
         verify(emitter).emit(eq(GetGameQuery.class), filter.capture(),
                 eq(EventEnvelope.of("game-1", 5, AT, cancelled)));
-        assertTrue(filter.getValue().test(new GetGameQuery("game-1")));
-        assertFalse(filter.getValue().test(new GetGameQuery("game-2")));
+        assertTrue(filter.getValue().test(new GetGameQuery(new GameIdentifier("game-1"))));
+        assertFalse(filter.getValue().test(new GetGameQuery(new GameIdentifier("game-2"))));
     }
 }

@@ -1,11 +1,11 @@
 package com.joutio.game.application.handler.query;
 
-import com.joutio.game.domain.model.Game;
-import com.joutio.game.domain.model.GameHistorySort;
-import com.joutio.game.domain.model.HeadToHead;
-import com.joutio.game.domain.model.PlayerGamesPage;
+import com.joutio.game.domain.identifier.QuestionIdentifier;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
+import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.query.GameQuery;
+import com.joutio.game.domain.query.HeadToHead;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
 import org.axonframework.queryhandling.QueryHandler;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -30,14 +30,12 @@ public class GameQueryHandler {
 
     @QueryHandler
     public List<Game> handle(GameQuery.GetActiveGamesQuery query) {
-        return games.findInProgressGamesByPlayerId(query.playerId());
+        return games.findInProgressGames(query.playerId());
     }
 
     @QueryHandler
-    public PlayerGamesPage handle(GameQuery.GetPlayerHistoryQuery query) {
-        return games.findPlayerGames(query.playerId(), query.topicId(), query.opponentId(), query.opponentType(),
-                query.outcome(), query.sort() == null ? GameHistorySort.RECENT : query.sort(), query.page(),
-                query.size());
+    public SearchResponse<Game> handle(GameQuery.GetPlayerHistoryQuery query) {
+        return games.findPlayerHistory(query.playerId(), query.request());
     }
 
     @QueryHandler
@@ -51,7 +49,7 @@ public class GameQueryHandler {
     }
 
     @QueryHandler
-    public List<String> handle(GameQuery.GetPlayedQuestionIdsQuery query) {
+    public List<QuestionIdentifier> handle(GameQuery.GetPlayedQuestionIdsQuery query) {
         return games.findPlayedQuestionIds(query.topicId(), query.playerIds());
     }
 }

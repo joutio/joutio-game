@@ -3,9 +3,7 @@ package com.joutio.game;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/**
- * Game Service - Moteur de jeu central avec GameAggregate et Sagas
- */
+/** Service game : les parties en duel, leurs manches et leur score. */
 @SpringBootApplication
 public class GameServiceApplication {
 

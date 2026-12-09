@@ -9,15 +9,20 @@ Lire : `../../AGENTS.md`, [`docs/backend/axon.md`](../../docs/backend/axon.md), 
 
 ## Périmètre
 
-- `GameAggregate` (avec cache d'agrégats Axon). Une partie est **créée par la salle**
-  (matchmaking) : la salle garantit la présence des deux joueurs et **prépare** les questions.
-- `CreateGameCommand` porte :
-  - les 7 `GameQuestion`, avec tous leurs contenus localisés ;
-  - un snapshot d'Elo par joueur (`PlayerProgressSnapshot` ; le bot reçoit l'Elo de départ).
+Service de référence du [standard](../../docs/backend/standard-service.md) (ADR 0004).
 
-  Le mapping `theme.Question → GameQuestion` est fait par l'émetteur. Moins de 7 questions →
+- `GameAggregate` (avec cache d'agrégats Axon) : participants (`ParticipantEntity`, `ParticipantIdentifier`
+  `PLAYER_1`/`PLAYER_2`) et manches (`RoundEntity`, `RoundIdentifier`), dans des `Map` de la racine, sans
+  `@AggregateMember`. Une partie est **créée par la salle** (matchmaking) : la salle garantit la présence des deux
+  joueurs et **prépare** les questions.
+- `CreateGameCommand` porte :
+  - les 7 `QuestionSnapshot`, avec tous leurs contenus localisés ;
+  - un `PlayerProgressSnapshot` par joueur humain.
+
+  Le mapping `theme.Question → QuestionSnapshot` est fait par l'émetteur. Moins de 7 questions →
   `NotEnoughQuestionsProblem`.
-- Le bot est le compte système (`JoutioConstants.SYSTEM_USER_ID`).
+- Le domaine ignore le bot : c'est un participant de type `BOT` (le compte système, `JoutioConstants.SYSTEM_USER_ID`),
+  joué par `BotPlayerSaga` avec la commande ordinaire `AnswerQuestionCommand`.
 - La revanche n'est pas ici : c'est un défi nominatif (matchmaking).
 - Aucune dépendance sortante.
 
@@ -30,20 +35,20 @@ Lire : `../../AGENTS.md`, [`docs/backend/axon.md`](../../docs/backend/axon.md), 
      cliquent dès leur entrée ; le chrono affiché ne part qu'à la fin de l'apparition ;
   3. réponses (`AnswerQuestionCommand(round)`, idempotente : un renvoi pour une manche déjà répondue est sans effet,
      une autre manche → `RoundMismatchProblem`).
-     **Temps retenu** (`GameRules.retainedAnswerMs`) : `clientElapsedMs` (mesuré par le client depuis l'affichage des
+     **Temps retenu** (`Rules.retainedAnswerMs`) : `clientElapsedMs` (mesuré par le client depuis l'affichage des
      réponses) borné entre 250 ms et le temps serveur (révélation → réception par le BFF) ; sans lui, le temps
      serveur. La latence montante ne coûte rien au joueur et une triche ne gagne pas plus que sa latence. Réponse reçue
      après `answerDeadlineAt` + 1 s (`ANSWER_GRACE_MS`), ou dont le temps retenu dépasse `ANSWER_WINDOW_MS` →
-     `AnswerAfterDeadlineProblem`. Le choix et l'instant du bot sont tirés par l'agrégat à la révélation
-     (`BotAnswer` dans `QuestionRevealedEvent`) et gardés par la manche ; `BOT_ANSWERS` envoie
-     `BotAnswerCommand(round)` ;
-  4. `ROUND_EXPIRED` à `answerDeadlineAt` + la grâce d'1 s envoie `ExpireRoundCommand(round)` : l'agrégat enregistre chaque réponse manquante, celle
-     du bot telle que tirée, une non-réponse humaine comptant comme fausse. Ces deux commandes sont idempotentes et
-     sans effet hors de la manche courante : une deadline en retard ne fait plus perdre la réponse du bot ;
+     `AnswerAfterDeadlineProblem`. Le bot répond par `BotPlayerSaga` : à la révélation elle
+     tire sa réponse (`BotAnswer.draw`, selon la difficulté) et planifie `BOT_ANSWERS`, qui envoie
+     `AnswerQuestionCommand` ;
+  4. `ROUND_EXPIRED` à `answerDeadlineAt` + la grâce d'1 s envoie `ExpireRoundCommand(round)` : l'agrégat enregistre une réponse vide pour chaque
+     participant qui n'a pas répondu, comptée fausse. Cette commande est idempotente et sans effet hors de la manche
+     courante ;
   5. `CloseRoundCommand`, puis `NEXT_ROUND_STARTS`.
 
   La partie se termine par `EndGameCommand`.
-- Score et constantes dans `GameRules` : 10/20 points, bonus de vitesse jusqu'à +10/+20.
+- Score et constantes dans `Rules` : 10/20 points, bonus de vitesse jusqu'à +10/+20.
 - `ForfeitGameCommand` : abandon, l'adversaire gagne.
 - `CancelGameCommand` : annulation sans vainqueur (motif `PLAYER_CANCELLED`, `GAME_EXPIRED`,
   `GAME_STALLED`, `ACCOUNT_DELETED`). Sans effet sur une partie terminée.
@@ -56,19 +61,22 @@ Lire : `../../AGENTS.md`, [`docs/backend/axon.md`](../../docs/backend/axon.md), 
 
 ## Lectures fournies (`GameQuery`)
 
-Standard de l'[avenant du 2026-12-03](../../docs/backend/decisions/0002-vues-servies-bff-passerelle.md#avenant-du-2026-12-03--le-record-du-domaine-et-ses-événements) :
-les lectures renvoient le record du domaine `Game`, tel que `GameProjection` le tient. Chaque `GameEvent` s'y applique
-(`Game.apply(event, séquence)`, `version` = séquence), puis la projection émet l'événement en `EventEnvelope` aux
-abonnés de `GetGameQuery` de la même partie, au commit. Aucun `*Response`, aucune lecture de l'event store. La table
-`round_entry` porte un **snapshot** de question (`answers`, `translations`, `image_url`, `image_alt`, `difficulty`) figé
-à la création : la revue montre la question telle qu'elle a été jouée.
+Les lectures renvoient le record servi `Game` (`@QueryModel`, `domain/query`), tel que `GameProjection` le tient :
+chaque `GameEvent` s'y applique (`Game.apply(event, séquence)`, `version` = séquence), puis la projection émet
+l'événement en `EventEnvelope` aux abonnés de `GetGameQuery` de la même partie, au commit. `Game` liste ses
+participants (`GameParticipant`) et ses manches (`GameRound`, réponses `RoundAnswer` par participant).
+
+Persistance, une ligne par fait lu (`V4`) : `game_entry` (partie, `last_scheduled_at` pour le balayeur),
+`game_participant` (un joueur vu de son côté : adversaire, score, issue `GameOutcome` ; table `@Searchable` de son
+historique), `round_entry` (question figée à la création, contenus localisés, sans repli de langue),
+`round_answer`. Méthodes dérivées seulement, aucune `@Query`.
 
 | Requête | Usage |
 |---|---|
 | `GetGameQuery(gameId)` | **requête vivante** (`game` au catalogue du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis ses événements |
-| `GetActiveGamesQuery(playerId)` | `List<Game>` des parties `IN_PROGRESS` du joueur, les plus récentes d'abord ; lue une fois (pas de liste vivante) |
-| `GetPlayerHistoryQuery(playerId, topicId, opponentId, opponentType, outcome, sort, page, size)` | historique filtré (`outcome` relatif au joueur interrogé), en `PlayerGamesPage` de `Game` ; le client oriente chaque partie |
-| `GetHeadToHeadQuery(playerId, againstId)` | bilan des duels terminés entre deux joueurs (`HeadToHead`), compté en base |
+| `GetActiveGamesQuery(playerId)` | `List<Game>` des parties `IN_PROGRESS` du joueur, les plus récentes d'abord ; lue une fois |
+| `GetPlayerHistoryQuery(playerId, SearchRequest)` | historique en `SearchResponse<Game>` ; filtres `topicId`, `opponentId`, `opponentType`, `outcome` (vu du joueur) ; tris `createdAt` (défaut, décroissant), `score` |
+| `GetHeadToHeadQuery(playerId, againstId)` | bilan des duels terminés entre deux joueurs (`HeadToHead`) |
 | `GetTopicCompletionQuery(playerId, topicId)` | questions du sujet déjà répondues par le joueur |
 | `GetPlayedQuestionIdsQuery(topicId, playerIds)` | questions déjà affichées aux joueurs (préparation de salle) |
 
@@ -85,7 +93,8 @@ mvn -pl joutio-game-infrastructure test
 ## Pièges
 
 - `GameFlowSaga` reste déterministe : deadlines planifiées aux instants des événements ; réponses vides (datées de
-  `answerDeadlineAt`) et réponse du bot appliquées par l'agrégat, jamais composées par la saga. Tout aléa se tire dans l'agrégat et passe par un événement.
+  `answerDeadlineAt`) appliquées par l'agrégat. Le tirage du bot vit dans l'état de `BotPlayerSaga`, déterministe au
+  rejeu. Sous forte charge, si `ROUND_EXPIRED` passe avant `BOT_ANSWERS`, le bot reçoit une réponse vide.
 - 3 deadlines par manche : c'est le principal coût sous charge (`stress-test/INFRA.md`).
 - Deux répliques : `game-flow-saga` et `game-projection` sont segmentés (`application.yml`,
   [axon](../../docs/backend/axon.md#segments-et-répliques)). Le cache d'agrégats est propre au pod ;

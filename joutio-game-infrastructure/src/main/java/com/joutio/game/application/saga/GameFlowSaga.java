@@ -1,8 +1,12 @@
 package com.joutio.game.application.saga;
 
+import com.joutio.game.domain.model.CancelReason;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.model.*;
+import com.joutio.game.domain.model.CancelReason;
+import com.joutio.game.domain.model.Rules;
 import lombok.Getter;
 import lombok.Setter;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -17,17 +21,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
-
 /**
  * Orchestration du cycle de vie d'une partie :
  * <ul>
  *   <li>la partie démarre immédiatement à sa création (présence garantie en amont par le
  *       salon/l'appariement côté {@code joutio-matchmaking}) ;</li>
  *   <li>les deadlines de phase sont planifiées aux instants absolus portés par les événements ;</li>
- *   <li>la réponse du bot (choix et instant) est tirée et gardée par l'agrégat ; la saga ne fait que
- *       déclencher {@code BotAnswerCommand} à son instant et {@code ExpireRoundCommand} à l'échéance, deux
- *       commandes idempotentes par manche : l'ordre d'arrivée des deadlines sous charge ne peut plus faire
- *       perdre la réponse du bot (2026-11-19).</li>
+ *   <li>à l'échéance d'une manche, {@code ExpireRoundCommand} enregistre une réponse vide pour chaque joueur qui n'a
+ *       pas répondu. Le bot est un joueur comme un autre, joué par {@link BotPlayerSaga}.</li>
  * </ul>
  *
  * <p>Le serveur est seule source de vérité du temps. Déterministe : ni {@code Random} ni
@@ -47,7 +48,7 @@ public class GameFlowSaga {
 
     @Getter
     @Setter
-    private String gameId;
+    private GameIdentifier gameId;
 
     /** La partie a démarré : l'expiration la clôture au lieu de l'annuler. */
     @Getter
@@ -60,15 +61,7 @@ public class GameFlowSaga {
 
     @Getter
     @Setter
-    private String player1Id;
-
-    @Getter
-    @Setter
-    private String player2Id;
-
-    @Getter
-    @Setter
-    private GameRoundType currentRound;
+    private RoundIdentifier currentRound;
 
     @Getter
     @Setter
@@ -90,19 +83,14 @@ public class GameFlowSaga {
     @Setter
     private String nextRoundDeadlineId;
 
-    @Getter
-    @Setter
-    private String botDeadlineId;
 
     @StartSaga
     @SagaEventHandler(associationProperty = "gameId")
     public void on(GameEvent.GameCreatedEvent event) {
         this.gameId = event.gameId();
-        this.player1Id = event.player1Id();
-        this.player2Id = event.player2Id();
         this.expiredDeadlineId = deadlineManager.schedule(
-                event.createdAt().plus(GameDeadline.GAME_EXPIRED_TIMEOUT),
-                GameDeadline.GAME_EXPIRED
+                event.createdAt().plus(Deadline.GAME_EXPIRED_TIMEOUT),
+                Deadline.GAME_EXPIRED
         );
     }
 
@@ -111,11 +99,11 @@ public class GameFlowSaga {
         this.started = true;
         matchIntroDeadlineId = deadlineManager.schedule(
                 event.firstRoundAt(),
-                GameDeadline.MATCH_INTRO
+                Deadline.MATCH_INTRO
         );
     }
 
-    @DeadlineHandler(deadlineName = GameDeadline.MATCH_INTRO)
+    @DeadlineHandler(deadlineName = Deadline.MATCH_INTRO)
     public void onMatchIntro() {
         commandGateway.send(new GameCommand.StartRoundCommand(gameId));
     }
@@ -124,14 +112,14 @@ public class GameFlowSaga {
      * Filet de sécurité : une partie ni terminée ni annulée sous {@code GAME_EXPIRED_TIMEOUT}
      * est close d'office (annulation avant démarrage, clôture au score en cours de jeu).
      */
-    @DeadlineHandler(deadlineName = GameDeadline.GAME_EXPIRED)
+    @DeadlineHandler(deadlineName = Deadline.GAME_EXPIRED)
     public void onGameExpired() {
-        logger.warn("Partie expirée après {}h: gameId={}", GameRules.GAME_TIMEOUT_HOURS, gameId);
+        logger.warn("Partie expirée après {}: gameId={}", Deadline.GAME_EXPIRED_TIMEOUT, gameId);
         if (started) {
             commandGateway.send(new GameCommand.EndGameCommand(gameId));
             return;
         }
-        commandGateway.send(new GameCommand.CancelGameCommand(gameId, "GAME_EXPIRED"));
+        commandGateway.send(new GameCommand.CancelGameCommand(gameId, CancelReason.GAME_EXPIRED));
     }
 
     @SagaEventHandler(associationProperty = "gameId")
@@ -140,11 +128,11 @@ public class GameFlowSaga {
 
         questionRevealDeadlineId = deadlineManager.schedule(
                 event.revealAt(),
-                GameDeadline.QUESTION_REVEAL
+                Deadline.QUESTION_REVEAL
         );
     }
 
-    @DeadlineHandler(deadlineName = GameDeadline.QUESTION_REVEAL)
+    @DeadlineHandler(deadlineName = Deadline.QUESTION_REVEAL)
     public void onQuestionReveal() {
         commandGateway.send(new GameCommand.RevealQuestionCommand(gameId));
     }
@@ -156,19 +144,11 @@ public class GameFlowSaga {
 
         // L'expiration attend la grâce : une réponse partie à temps mais retardée par le réseau peut encore arriver.
         roundDeadlineId = deadlineManager.schedule(
-                event.answerDeadlineAt().plusMillis(GameRules.ANSWER_GRACE_MS),
-                GameDeadline.ROUND_EXPIRED
+                event.answerDeadlineAt().plusMillis(Rules.ANSWER_GRACE_MS),
+                Deadline.ROUND_EXPIRED
         );
-
-        if (event.botAnswer() != null) {
-            botDeadlineId = deadlineManager.schedule(event.botAnswer().answerAt(), GameDeadline.BOT_ANSWERS);
-        }
     }
 
-    @DeadlineHandler(deadlineName = GameDeadline.BOT_ANSWERS)
-    public void onBotAnswers() {
-        commandGateway.send(new GameCommand.BotAnswerCommand(gameId, currentRound));
-    }
 
     @SagaEventHandler(associationProperty = "gameId")
     public void on(GameEvent.QuestionAnsweredEvent event) {
@@ -179,7 +159,7 @@ public class GameFlowSaga {
         }
     }
 
-    @DeadlineHandler(deadlineName = GameDeadline.ROUND_EXPIRED)
+    @DeadlineHandler(deadlineName = Deadline.ROUND_EXPIRED)
     public void onRoundExpired() {
         commandGateway.send(new GameCommand.ExpireRoundCommand(gameId, currentRound));
     }
@@ -191,14 +171,14 @@ public class GameFlowSaga {
         if (event.nextRound() != null) {
             nextRoundDeadlineId = deadlineManager.schedule(
                     event.nextRoundAt(),
-                    GameDeadline.NEXT_ROUND_STARTS
+                    Deadline.NEXT_ROUND_STARTS
             );
         } else {
             commandGateway.send(new GameCommand.EndGameCommand(gameId));
         }
     }
 
-    @DeadlineHandler(deadlineName = GameDeadline.NEXT_ROUND_STARTS)
+    @DeadlineHandler(deadlineName = Deadline.NEXT_ROUND_STARTS)
     public void onNextRoundStarts() {
         commandGateway.send(new GameCommand.StartRoundCommand(gameId));
     }
@@ -226,39 +206,35 @@ public class GameFlowSaga {
 
     private void cancelMatchIntroDeadline() {
         if (matchIntroDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.MATCH_INTRO, matchIntroDeadlineId);
+            deadlineManager.cancelSchedule(Deadline.MATCH_INTRO, matchIntroDeadlineId);
             matchIntroDeadlineId = null;
         }
     }
 
     private void cancelQuestionRevealDeadline() {
         if (questionRevealDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.QUESTION_REVEAL, questionRevealDeadlineId);
+            deadlineManager.cancelSchedule(Deadline.QUESTION_REVEAL, questionRevealDeadlineId);
             questionRevealDeadlineId = null;
         }
     }
 
     private void cancelRoundDeadlines() {
         if (roundDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.ROUND_EXPIRED, roundDeadlineId);
+            deadlineManager.cancelSchedule(Deadline.ROUND_EXPIRED, roundDeadlineId);
             roundDeadlineId = null;
-        }
-        if (botDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.BOT_ANSWERS, botDeadlineId);
-            botDeadlineId = null;
         }
     }
 
     private void cancelNextRoundDeadline() {
         if (nextRoundDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.NEXT_ROUND_STARTS, nextRoundDeadlineId);
+            deadlineManager.cancelSchedule(Deadline.NEXT_ROUND_STARTS, nextRoundDeadlineId);
             nextRoundDeadlineId = null;
         }
     }
 
     private void cancelExpiredDeadline() {
         if (expiredDeadlineId != null) {
-            deadlineManager.cancelSchedule(GameDeadline.GAME_EXPIRED, expiredDeadlineId);
+            deadlineManager.cancelSchedule(Deadline.GAME_EXPIRED, expiredDeadlineId);
             expiredDeadlineId = null;
         }
     }

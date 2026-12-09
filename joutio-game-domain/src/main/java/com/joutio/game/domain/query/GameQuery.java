@@ -1,63 +1,46 @@
 package com.joutio.game.domain.query;
 
-import com.joutio.game.domain.model.GameHistoryOutcome;
-import com.joutio.game.domain.model.GameHistorySort;
-import com.joutio.game.domain.model.GamePlayerType;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 
-import java.time.Instant;
 import java.util.Set;
 
+/** Requêtes de game. */
 public interface GameQuery {
 
     /**
-     * La partie ({@link com.joutio.game.domain.model.Game}), puis chacun de ses événements en
-     * {@code EventEnvelope<GameEvent>} versionné par sa séquence ({@code GameProjection}).
+     * La partie ({@link Game}), puis chacun de ses événements en {@code EventEnvelope<GameEvent>} versionné par sa
+     * séquence ({@code GameProjection}).
      */
-    record GetGameQuery(String gameId) implements GameQuery {
+    record GetGameQuery(GameIdentifier gameId) implements GameQuery {
     }
 
-    /** Parties en cours du joueur ({@code List<Game>}, humain ou bot), les plus récentes d'abord. Lue une fois. */
-    record GetActiveGamesQuery(String playerId) implements GameQuery {
+    /** Parties en cours du joueur ({@code List<Game>}), les plus récentes d'abord. Lue une fois. */
+    record GetActiveGamesQuery(PlayerIdentifier playerId) implements GameQuery {
     }
 
-    /** Bilan des duels terminés de {@code playerId} contre {@code againstId} ({@link com.joutio.game.domain.model.HeadToHead}). */
-    record GetHeadToHeadQuery(String playerId, String againstId) implements GameQuery {
+    /** Bilan des duels terminés de {@code playerId} contre {@code againstId} ({@link HeadToHead}). */
+    record GetHeadToHeadQuery(PlayerIdentifier playerId, PlayerIdentifier againstId) implements GameQuery {
     }
 
     /**
-     * L'historique d'un joueur en {@link com.joutio.game.domain.model.PlayerGamesPage} de parties,
-     * filtres facultatifs ({@code null} = aucun) : sujet, adversaire (quel que soit son côté), type d'adversaire
-     * ({@link GamePlayerType#BOT} isole les entraînements), issue relative au joueur ({@link GameHistoryOutcome#ALL} =
-     * toutes), ordre ({@code null} = {@link GameHistorySort#RECENT}).
+     * L'historique de {@code playerId} ({@code SearchResponse<Game>}), par la recherche du SDK. Filtres :
+     * {@code topicId}, {@code opponentId}, {@code opponentType} ({@code HUMAN}, {@code BOT}), {@code outcome}
+     * ({@link GameOutcome}, vue du joueur). Tris : {@code createdAt} (défaut, plus récentes d'abord), {@code score}.
      */
-    record GetPlayerHistoryQuery(
-            String playerId,
-            String topicId,
-            String opponentId,
-            GamePlayerType opponentType,
-            GameHistoryOutcome outcome,
-            GameHistorySort sort,
-            int page,
-            int size
-    ) implements GameQuery {
+    record GetPlayerHistoryQuery(PlayerIdentifier playerId, SearchRequest request) implements GameQuery {
+    }
+
+    /** Nombre de questions distinctes auxquelles le joueur a répondu sur un sujet, non-réponses exclues. */
+    record GetTopicCompletionQuery(PlayerIdentifier playerId, TopicIdentifier topicId) implements GameQuery {
     }
 
     /**
-     * Nombre de questions <b>distinctes</b> répondues par un joueur sur un thème (barre
-     * « questions complétées » de la fiche sujet). Réponses effectives uniquement (timeouts exclus).
+     * Questions déjà affichées aux joueurs sur un sujet, dans les parties où ils ont joué : la salle les écarte en
+     * préparant la partie suivante.
      */
-    record GetTopicCompletionQuery(String playerId, String topicId) implements GameQuery {
-    }
-
-    /**
-     * Questions <b>déjà jouées</b> par les joueurs sur un thème : questions de rounds réellement
-     * affichés ({@code status != CREATED}) des parties où le joueur a participé. Une partie
-     * annulée avant son premier round ne consomme donc aucune question. Sert à la préparation de
-     * salle (éviter les répétitions) — collection potentiellement vide.
-     */
-    record GetPlayedQuestionIdsQuery(
-            String topicId,
-            Set<String> playerIds
-    ) implements GameQuery {
+    record GetPlayedQuestionIdsQuery(TopicIdentifier topicId, Set<PlayerIdentifier> playerIds) implements GameQuery {
     }
 }

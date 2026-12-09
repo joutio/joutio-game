@@ -1,525 +1,392 @@
 package com.joutio.game.domain.aggregate;
 
 import com.joutio.game.domain.command.GameCommand;
+import com.joutio.game.domain.entity.ParticipantEntity;
+import com.joutio.game.domain.entity.QuestionEntity;
+import com.joutio.game.domain.entity.RoundEntity;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.exception.GameExceptions;
-import com.joutio.game.domain.model.*;
-import org.apache.commons.lang3.StringUtils;
+import com.joutio.game.domain.exception.GameProblems;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.model.GameStatus;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.model.QuestionSnapshot;
+import com.joutio.game.domain.model.RoundStatus;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.model.Rules;
+import com.joutio.game.domain.identifier.ParticipantIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.spring.stereotype.Aggregate;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
-import static java.util.Objects.isNull;
 import static org.axonframework.modelling.command.AggregateLifecycle.apply;
 
 /**
- * GameAggregate — Cycle de vie d'une partie à deux joueurs (humain ou bot).
- * <p>
- * Les questions sont préparées par l'appelant et portées par {@code CreateGameCommand} :
- * aucun I/O inter-service ne s'exécute dans un handler de commande. Les timeouts sont
- * orchestrés par les sagas applicatives.
- * <p>
- * La partie est longue (7 rounds ≈ 100+ événements) et chaque commande/deadline relit l'agrégat :
- * le cache Axon ({@code gameAggregateCache}) évite le replay complet depuis l'event store entre
- * deux commandes — sans lui, l'event store devient le principal coût Postgres sous charge
- * (test 1000 parties).
+ * Une partie à deux joueurs (humain ou bot) : sept manches, réponses, score, abandon, fin, annulation.
+ *
+ * <p>Chaque handler commence par ses invariants ({@code requireXxx}) puis applique ses faits. Les manches jugent les
+ * réponses ({@link RoundEntity#answer}), les participants tiennent leur score et leur bilan. Les questions sont
+ * préparées par l'appelant ({@code CreateGameCommand}) ; le déroulé est cadencé par {@code GameFlowSaga}.</p>
+ *
+ * <p>Une partie dépasse cent événements : le cache Axon ({@code gameAggregateCache}) évite de la rejouer à chaque
+ * commande.</p>
  */
 @Aggregate(cache = "gameAggregateCache")
-public class GameAggregate {
-    private static final Logger logger = LoggerFactory.getLogger(GameAggregate.class);
+public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifier> {
 
     @AggregateIdentifier
-    private String gameId;
-    private String topicId;
+    private GameIdentifier gameId;
+    private TopicIdentifier topicId;
     private GameStatus status;
-    private final Map<GamePlayer, GamePlayerAggregate> players = new EnumMap<>(GamePlayer.class);
-    private final Map<GameRoundType, GameRoundAggregate> rounds = new EnumMap<>(GameRoundType.class);
-    private GameRoundType currentRound;
-    private BotDifficulty botDifficulty;
+    private RoundIdentifier currentRound;
+    private final Map<ParticipantIdentifier, ParticipantEntity> participants = new EnumMap<>(ParticipantIdentifier.class);
+    private final Map<RoundIdentifier, RoundEntity> rounds = new EnumMap<>(RoundIdentifier.class);
 
     protected GameAggregate() {
     }
 
-    // =============================================
-    // COMMAND HANDLERS
-    // =============================================
+    @Override
+    public GameIdentifier getId() {
+        return gameId;
+    }
 
+    // ── Cycle de vie ──
+
+    /** Crée la partie et la démarre : la salle a garanti la présence des deux joueurs. */
     @CommandHandler
     public GameAggregate(GameCommand.CreateGameCommand command) {
-        logger.info("Creating game: gameId={}, topicId={}, player1={}, player2={}, player2Type={}",
-                command.gameId(), command.topicId(), command.player1Id(), command.player2Id(), command.player2Type());
+        requireTopic(command.gameId(), command.topicId());
+        requireParticipant(command.gameId(), ParticipantIdentifier.PLAYER_1, command.player1Id());
+        requireParticipant(command.gameId(), ParticipantIdentifier.PLAYER_2, command.player2Id());
+        requireQuestions(command.gameId(), command.topicId(), command.questions());
 
-        requireTopicId(command.topicId(), command.gameId());
-        requirePlayerId(command.player1Id(), command.gameId(), GamePlayer.PLAYER_1);
-        requirePlayerId(command.player2Id(), command.gameId(), GamePlayer.PLAYER_2);
-        requireQuestions(command.questions(), command.gameId(), command.topicId());
+        Instant createdAt = Instant.now();
+        Instant firstRoundAt = createdAt.plusMillis(Rules.MATCH_INTRO_MS);
 
-        Instant now = Instant.now();
-        apply(
-                new GameEvent.GameCreatedEvent(
-                        command.gameId(),
-                        command.topicId(),
-                        command.player1Id(),
-                        command.player1Name(),
-                        command.player2Id(),
-                        command.player2Name(),
-                        command.player2Type(),
-                        command.questions(),
-                        command.botDifficulty(),
-                        command.player1Progress(),
-                        command.player2Progress(),
-                        now
-                )
-        );
-        // La partie démarre immédiatement (présence garantie en amont par le salon/l'appariement).
-        apply(new GameEvent.GameStartedEvent(
-                command.gameId(), now, now.plusMillis(GameRules.MATCH_INTRO_MS)));
+        apply(new GameEvent.GameCreatedEvent(
+                command.gameId(),
+                command.topicId(),
+                command.player1Id(),
+                command.player1Name(),
+                command.player2Id(),
+                command.player2Name(),
+                command.player2Type(),
+                command.questions(),
+                command.botDifficulty(),
+                command.player1Progress(),
+                command.player2Progress(),
+                createdAt
+        ));
+        apply(new GameEvent.GameStartedEvent(command.gameId(), createdAt, firstRoundAt));
     }
 
-    /**
-     * Un joueur abandonne une partie en cours : l'adversaire est déclaré vainqueur.
-     */
+    /** Un joueur abandonne : son adversaire gagne. */
     @CommandHandler
     public void handle(GameCommand.ForfeitGameCommand command) {
-        logger.info("Forfeiting game: gameId={}, playerId={}", gameId, command.playerId());
+        requireInProgress();
+        ParticipantEntity forfeiter = requireParticipant(command.playerId());
 
-        if (status != GameStatus.IN_PROGRESS) {
-            throw new GameExceptions.GameNotInProgressProblem(gameId, status == null ? "UNKNOWN" : status.name());
-        }
+        ParticipantEntity winner = participants.get(forfeiter.getId().opponent());
+        Instant forfeitedAt = Instant.now();
 
-        GamePlayerAggregate forfeiter = resolvePlayer(command.playerId());
-        GamePlayerAggregate winner = opponentOf(forfeiter);
-
-        Instant now = Instant.now();
-        apply(new GameEvent.GameForfeitedEvent(gameId, command.playerId(), now));
-        apply(buildGameEndedEvent(winner.getPlayerId(), now));
+        apply(new GameEvent.GameForfeitedEvent(gameId, forfeiter.getPlayerId(), forfeitedAt));
+        apply(ended(winner.getPlayerId(), forfeitedAt));
     }
 
-    /**
-     * Clôt la partie au score (fin normale après le dernier round, ou expiration serveur).
-     */
+    /** Clôt la partie au score : après la dernière manche, ou à l'expiration. */
     @CommandHandler
     public void handle(GameCommand.EndGameCommand command) {
-        logger.info("Ending game: gameId={}", gameId);
+        requireInProgress();
 
-        if (status != GameStatus.IN_PROGRESS) {
-            throw new GameExceptions.GameNotInProgressProblem(gameId, status == null ? "UNKNOWN" : status.name());
-        }
-
-        apply(buildGameEndedEvent(resolveWinnerByScore(), Instant.now()));
+        apply(ended(winnerByScore(), Instant.now()));
     }
 
+    /** Annule la partie sans vainqueur ; sans effet sur une partie déjà terminée ou annulée. */
     @CommandHandler
     public void handle(GameCommand.CancelGameCommand command) {
-        logger.info("Canceling game: gameId={}, reason={}", gameId, command.reason());
-
-        if (status == GameStatus.FINISHED || status == GameStatus.CANCELED) {
+        if (isOver()) {
             return;
         }
 
         apply(new GameEvent.GameCancelledEvent(gameId, command.reason(), Instant.now()));
     }
 
+    // ── Manches ──
+
+    /** Affiche la question de la manche courante ; les réponses seront révélées à {@code revealAt}. */
     @CommandHandler
     public void handle(GameCommand.StartRoundCommand command) {
-        logger.info("Starting round: gameId={}, round={}", gameId, currentRound);
+        requireInProgress();
+        RoundEntity round = rounds.get(currentRound);
+        requireStartable(round);
 
-        if (status != GameStatus.IN_PROGRESS) {
-            throw new GameExceptions.GameNotInProgressProblem(gameId, status.name());
-        }
+        Instant shownAt = Instant.now();
+        Instant revealAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
-        GameRoundAggregate round = rounds.get(currentRound);
-        GameRoundStatus roundStatus = round.getStatus();
-
-        if (roundStatus == GameRoundStatus.QUESTION_SHOWN || roundStatus == GameRoundStatus.ANSWERABLE) {
-            throw new GameExceptions.RoundNotStartableProblem(gameId, currentRound.name(), roundStatus.name());
-        }
-
-        Instant now = Instant.now();
-        apply(
-                new GameEvent.RoundStartedEvent(
-                        gameId,
-                        currentRound,
-                        round.getQuestion(),
-                        now,
-                        now.plusMillis(GameRules.QUESTION_REVEAL_MS)
-                )
-        );
+        apply(new GameEvent.RoundStartedEvent(gameId, currentRound, shownAt, revealAt));
     }
 
+    /** Révèle les réponses et arme le chrono. */
     @CommandHandler
     public void handle(GameCommand.RevealQuestionCommand command) {
-        logger.info("Revealing question: gameId={}, round={}", gameId, currentRound);
+        requireInProgress();
+        RoundEntity round = rounds.get(currentRound);
+        requireRevealable(round);
 
-        if (status != GameStatus.IN_PROGRESS) {
-            throw new GameExceptions.GameNotInProgressProblem(gameId, status.name());
-        }
+        Instant revealedAt = Instant.now();
+        Instant answerDeadlineAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS);
 
-        GameRoundAggregate round = rounds.get(currentRound);
-
-        if (round.getStatus() != GameRoundStatus.QUESTION_SHOWN) {
-            throw new GameExceptions.RoundNotRevealableProblem(gameId, currentRound.name(), round.getStatus().name());
-        }
-
-        Instant now = Instant.now();
-        BotAnswer botAnswer = players.get(GamePlayer.PLAYER_2).getPlayerType() == GamePlayerType.BOT
-                ? BotAnswer.draw(botDifficulty, round.getQuestion().correctAnswer(), now, ThreadLocalRandom.current())
-                : null;
-        apply(
-                new GameEvent.QuestionRevealedEvent(
-                        gameId,
-                        currentRound,
-                        now,
-                        now.plusMillis(GameRules.ANSWER_WINDOW_MS),
-                        botAnswer
-                )
-        );
-    }
-
-    @CommandHandler
-    public void handle(GameCommand.AnswerQuestionCommand command) {
-        logger.info("Answering question: gameId={}, playerId={}, choice={}", gameId, command.playerId(), command.choice());
-
-        requirePlayerId(command.playerId(), gameId);
-        requireTimestamp(command.timestamp(), gameId);
-
-        GamePlayerAggregate player = resolvePlayer(command.playerId());
-        if (command.round() != currentRound) {
-            throw new GameExceptions.RoundMismatchProblem(gameId, String.valueOf(command.round()), String.valueOf(currentRound));
-        }
-        GameRoundAggregate round = rounds.get(currentRound);
-
-        if (round.hasPlayerAnswered(player.getPlayer())) {
-            // Renvoi d'une réponse déjà enregistrée (requête perdue puis rejouée par le client) : sans effet.
-            return;
-        }
-        if (!round.isAnswerable()) {
-            throw new GameExceptions.RoundNotRevealedProblem(gameId, currentRound.name(), round.getStatus().name());
-        }
-
-        long serverElapsedMs = Duration.between(round.getRevealedAt(), command.timestamp()).toMillis();
-        long retainedMs = GameRules.retainedAnswerMs(command.clientElapsedMs(), serverElapsedMs);
-        boolean late = command.timestamp().isAfter(round.getAnswerDeadlineAt().plusMillis(GameRules.ANSWER_GRACE_MS))
-                || retainedMs > GameRules.ANSWER_WINDOW_MS;
-        if (late) {
-            throw new GameExceptions.AnswerAfterDeadlineProblem(gameId, currentRound.name(), retainedMs);
-        }
-        answer(round, player, command.choice(), round.getRevealedAt().plusMillis(retainedMs));
-    }
-
-    @CommandHandler
-    public void handle(GameCommand.BotAnswerCommand command) {
-        GameRoundAggregate round = openRound(command.round());
-        GamePlayerAggregate bot = getPlayer(GamePlayer.PLAYER_2);
-        if (round == null || round.getBotAnswer() == null || round.hasPlayerAnswered(bot.getPlayer())) {
-            return;
-        }
-        answer(round, bot, round.getBotAnswer().choice(), round.getBotAnswer().answerAt());
-    }
-
-    @CommandHandler
-    public void handle(GameCommand.ExpireRoundCommand command) {
-        GameRoundAggregate round = openRound(command.round());
-        if (round == null) {
-            return;
-        }
-        for (GamePlayerAggregate player : players.values()) {
-            if (round.hasPlayerAnswered(player.getPlayer())) {
-                continue;
-            }
-            BotAnswer botAnswer = player.getPlayerType() == GamePlayerType.BOT ? round.getBotAnswer() : null;
-            if (botAnswer != null) {
-                answer(round, player, botAnswer.choice(), botAnswer.answerAt());
-            } else {
-                answer(round, player, null, round.getAnswerDeadlineAt());
-            }
-        }
-    }
-
-    @CommandHandler
-    public void handle(GameCommand.CloseRoundCommand command) {
-        logger.info("Closing round: gameId={}, round={}", gameId, currentRound);
-
-        GameRoundAggregate round = rounds.get(currentRound);
-
-        if (round.getStatus() != GameRoundStatus.ANSWERABLE) {
-            throw new GameExceptions.RoundNotRevealedProblem(gameId, currentRound.name(), round.getStatus().name());
-        }
-
-        Instant now = Instant.now();
-        GameRoundType nextRound = getNextRound(currentRound);
-
-        apply(
-                new GameEvent.RoundClosedEvent(
-                        gameId,
-                        currentRound,
-                        nextRound,
-                        round.getQuestion().correctAnswer(),
-                        now,
-                        nextRound != null ? now.plusMillis(GameRules.ROUND_TRANSITION_MS) : null
-                )
-        );
-    }
-
-    /** Manche {@code roundType} si c'est la manche courante et qu'elle accepte encore des réponses, sinon {@code null}. */
-    private GameRoundAggregate openRound(GameRoundType roundType) {
-        if (status != GameStatus.IN_PROGRESS || roundType != currentRound) {
-            return null;
-        }
-        GameRoundAggregate round = rounds.get(roundType);
-        return round.isAnswerable() ? round : null;
-    }
-
-    private void answer(GameRoundAggregate round, GamePlayerAggregate player, GameQuestionChoice choice, Instant answeredAt) {
-        Duration timeToAnswer = Duration.between(round.getRevealedAt(), answeredAt);
-        boolean correct = choice != null && choice == round.getQuestion().correctAnswer();
-
-        int pointsEarned = 0;
-        if (correct) {
-            pointsEarned = GameRules.getBasePoints(currentRound.isBonus())
-                    + GameRules.calculateSpeedBonus(timeToAnswer.toSeconds(), currentRound.isBonus());
-        }
-
-        apply(
-                new GameEvent.QuestionAnsweredEvent(
-                        gameId,
-                        currentRound,
-                        round.getQuestion().questionId(),
-                        player.getPlayerId(),
-                        player.getPlayerType(),
-                        choice,
-                        correct,
-                        answeredAt,
-                        pointsEarned,
-                        Math.max(0, timeToAnswer.toMillis())
-                )
-        );
-    }
-
-    // =============================================
-    // EVENT SOURCING HANDLERS
-    // =============================================
-
-    @EventSourcingHandler
-    public void on(GameEvent.GameCreatedEvent event) {
-        this.gameId = event.gameId();
-        this.topicId = event.topicId();
-        this.status = GameStatus.IN_PROGRESS;
-        this.currentRound = GameRoundType.ROUND_1;
-        this.botDifficulty = BotDifficulty.fromOrDefault(event.botDifficulty());
-
-        players.put(GamePlayer.PLAYER_1, new GamePlayerAggregate(GamePlayer.PLAYER_1, event.player1Id(), event.player1Name(), GamePlayerType.HUMAN));
-        players.put(GamePlayer.PLAYER_2, new GamePlayerAggregate(GamePlayer.PLAYER_2, event.player2Id(), event.player2Name(), event.player2Type()));
-
-        GameRoundType[] allRounds = GameRoundType.values();
-        List<GameQuestion> questions = event.questions();
-
-        for (int i = 0; i < questions.size(); i++) {
-            rounds.put(allRounds[i], new GameRoundAggregate(allRounds[i], questions.get(i)));
-        }
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.GameStartedEvent event) {
-        this.status = GameStatus.IN_PROGRESS;
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.GameCancelledEvent event) {
-        this.status = GameStatus.CANCELED;
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.GameForfeitedEvent event) {
-        logger.debug("Game forfeited: gameId={}, forfeiterId={}", gameId, event.forfeiterId());
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.RoundStartedEvent event) {
-        rounds.get(event.round()).showQuestion(event.shownAt());
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.QuestionRevealedEvent event) {
-        rounds.get(event.round()).reveal(event.revealedAt(), event.answerDeadlineAt(), event.botAnswer());
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.QuestionAnsweredEvent event) {
-        GameRoundAggregate round = rounds.get(event.round());
-        GamePlayerAggregate player = resolvePlayer(event.playerId());
-        round.recordAnswer(
-                new PlayerAnswer(
-                        player.getPlayer(),
-                        event.choice(),
-                        event.correct(),
-                        event.pointsEarned(),
-                        event.answeredAt()
-                )
-        );
-        player.addScore(event.pointsEarned());
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.RoundClosedEvent event) {
-        rounds.get(event.closedRound()).closeRound(event.closedAt());
-        this.currentRound = event.nextRound();
-    }
-
-    @EventSourcingHandler
-    public void on(GameEvent.GameEndedEvent event) {
-        this.status = GameStatus.FINISHED;
-    }
-
-    // =============================================
-    // UTILITY
-    // =============================================
-
-    // ── Validateurs (requireXxx : nommés, appelés en tête de handler) ──
-
-    private static void requireTopicId(String topicId, String gameId) {
-        if (StringUtils.isBlank(topicId)) {
-            throw new GameExceptions.MissingTopicProblem(gameId);
-        }
-    }
-
-    private static void requirePlayerId(String playerId, String gameId, GamePlayer slot) {
-        if (StringUtils.isBlank(playerId)) {
-            throw new GameExceptions.MissingPlayerProblem(gameId, slot);
-        }
-    }
-
-    private static void requirePlayerId(String playerId, String gameId) {
-        if (StringUtils.isBlank(playerId)) {
-            throw new GameExceptions.MissingPlayerIdProblem(gameId);
-        }
-    }
-
-    private static void requireTimestamp(Instant timestamp, String gameId) {
-        if (isNull(timestamp)) {
-            throw new GameExceptions.MissingTimestampProblem(gameId);
-        }
-    }
-
-    private static void requireQuestions(List<GameQuestion> questions, String gameId, String topicId) {
-        int available = questions == null ? 0 : questions.size();
-        if (available < GameRules.TOTAL_ROUNDS) {
-            throw new GameExceptions.NotEnoughQuestionsProblem(gameId, topicId, available);
-        }
+        apply(new GameEvent.QuestionRevealedEvent(gameId, currentRound, revealedAt, answerDeadlineAt));
     }
 
     /**
-     * Résout le {@link GamePlayerAggregate} à partir d'un playerId.
-     *
-     * @throws GameExceptions.PlayerNotInGameProblem si le joueur n'est ni player1 ni player2
+     * Réponse d'un joueur à la manche courante, au temps retenu ({@link Rules#retainedAnswerMs}). Un renvoi d'une
+     * réponse déjà enregistrée (requête perdue puis rejouée par le client) est sans effet.
      */
-    private GamePlayerAggregate resolvePlayer(String playerId) {
-        return players.values().stream()
-                .filter(gamePlayerAggregate -> gamePlayerAggregate.matches(playerId))
+    @CommandHandler
+    public void handle(GameCommand.AnswerQuestionCommand command) {
+        requirePlayerId(command.playerId());
+        requireTimestamp(command.timestamp());
+        requireInProgress();
+        ParticipantEntity participant = requireParticipant(command.playerId());
+        RoundEntity round = requireCurrentRound(command.round());
+        if (round.hasAnswered(participant.getId())) {
+            return;
+        }
+        requireAnswerable(round);
+        long retainedMs = requireInTime(round, command.timestamp(), command.clientElapsedMs());
+
+        Instant answeredAt = round.getRevealedAt().plusMillis(retainedMs);
+
+        apply(round.answer(gameId, participant, command.choice(), answeredAt));
+    }
+
+    /**
+     * Échéance de la manche : chaque participant qui n'a pas répondu reçoit une réponse vide à l'échéance, comptée
+     * fausse.
+     */
+    @CommandHandler
+    public void handle(GameCommand.ExpireRoundCommand command) {
+        requireInProgress();
+        RoundEntity round = requireCurrentRound(command.round());
+        requireAnswerable(round);
+
+        for (ParticipantEntity participant : participants.values()) {
+            if (round.hasAnswered(participant.getId())) {
+                continue;
+            }
+            apply(round.answer(gameId, participant, null, round.getAnswerDeadlineAt()));
+        }
+    }
+
+    /** Clôt la manche courante. */
+    @CommandHandler
+    public void handle(GameCommand.CloseRoundCommand command) {
+        requireInProgress();
+        RoundEntity round = rounds.get(currentRound);
+        requireAnswerable(round);
+
+        RoundIdentifier nextRound = currentRound.next();
+        Instant closedAt = Instant.now();
+        Instant nextRoundAt = null;
+        if (nextRound != null) {
+            nextRoundAt = closedAt.plusMillis(Rules.ROUND_TRANSITION_MS);
+        }
+
+        apply(new GameEvent.RoundClosedEvent(
+                gameId,
+                currentRound,
+                nextRound,
+                round.getQuestion().getCorrectAnswer(),
+                closedAt,
+                nextRoundAt
+        ));
+    }
+
+    // ── État ──
+
+    @EventSourcingHandler
+    void on(GameEvent.GameCreatedEvent event) {
+        gameId = event.gameId();
+        topicId = event.topicId();
+        status = GameStatus.IN_PROGRESS;
+        currentRound = RoundIdentifier.ROUND_1;
+        participants.put(ParticipantIdentifier.PLAYER_1,
+                new ParticipantEntity(ParticipantIdentifier.PLAYER_1, event.player1Id(), event.player1Name(), PlayerType.HUMAN));
+        participants.put(ParticipantIdentifier.PLAYER_2,
+                new ParticipantEntity(ParticipantIdentifier.PLAYER_2, event.player2Id(), event.player2Name(), event.player2Type()));
+        List<QuestionSnapshot> questions = event.questions();
+        for (RoundIdentifier type : RoundIdentifier.values()) {
+            rounds.put(type, new RoundEntity(type, new QuestionEntity(questions.get(type.ordinal()))));
+        }
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.GameStartedEvent event) {
+        status = GameStatus.IN_PROGRESS;
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.RoundStartedEvent event) {
+        rounds.get(event.round()).show();
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.QuestionRevealedEvent event) {
+        rounds.get(event.round()).reveal(event.revealedAt(), event.answerDeadlineAt());
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.QuestionAnsweredEvent event) {
+        RoundEntity round = rounds.get(event.round());
+        ParticipantEntity participant = requireParticipant(event.playerId());
+        round.answeredBy(participant.getId());
+        participant.record(event.pointsEarned(), event.correct(), event.timeMs(), round.getQuestion().isIllustrated());
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.RoundClosedEvent event) {
+        rounds.get(event.closedRound()).close();
+        currentRound = event.nextRound();
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.GameEndedEvent event) {
+        status = GameStatus.FINISHED;
+    }
+
+    @EventSourcingHandler
+    void on(GameEvent.GameCancelledEvent event) {
+        status = GameStatus.CANCELED;
+    }
+
+    // ── Invariants ──
+
+    private static void requireTopic(GameIdentifier gameId, TopicIdentifier topicId) {
+        if (topicId == null) {
+            throw new GameProblems.MissingTopicProblem(gameId);
+        }
+    }
+
+    private static void requireParticipant(GameIdentifier gameId, ParticipantIdentifier participantId,
+                                           PlayerIdentifier playerId) {
+        if (playerId == null) {
+            throw new GameProblems.MissingParticipantProblem(gameId, participantId);
+        }
+    }
+
+    private static void requireQuestions(GameIdentifier gameId, TopicIdentifier topicId, List<QuestionSnapshot> questions) {
+        int available = questions == null ? 0 : questions.size();
+        if (available < Rules.TOTAL_ROUNDS) {
+            throw new GameProblems.NotEnoughQuestionsProblem(gameId, topicId, available);
+        }
+    }
+
+    private void requirePlayerId(PlayerIdentifier playerId) {
+        if (playerId == null) {
+            throw new GameProblems.MissingPlayerIdProblem(gameId);
+        }
+    }
+
+    private void requireTimestamp(Instant timestamp) {
+        if (timestamp == null) {
+            throw new GameProblems.MissingTimestampProblem(gameId);
+        }
+    }
+
+    private void requireInProgress() {
+        if (status != GameStatus.IN_PROGRESS) {
+            throw new GameProblems.GameNotInProgressProblem(gameId, String.valueOf(status));
+        }
+    }
+
+    private ParticipantEntity requireParticipant(PlayerIdentifier playerId) {
+        return participants.values().stream()
+                .filter(participant -> participant.is(playerId))
                 .findFirst()
-                .orElseThrow(() -> new GameExceptions.PlayerNotInGameProblem(gameId, playerId));
+                .orElseThrow(() -> new GameProblems.ParticipantNotInGameProblem(gameId, playerId));
     }
 
-    private GamePlayerAggregate getPlayer(GamePlayer slot) {
-        return players.get(slot);
-    }
-
-    private GamePlayerAggregate opponentOf(GamePlayerAggregate player) {
-        return GamePlayer.PLAYER_1.equals(player.getPlayer())
-                ? getPlayer(GamePlayer.PLAYER_2)
-                : getPlayer(GamePlayer.PLAYER_1);
-    }
-
-    private String resolveWinnerByScore() {
-        GamePlayerAggregate player1 = getPlayer(GamePlayer.PLAYER_1);
-        GamePlayerAggregate player2 = getPlayer(GamePlayer.PLAYER_2);
-
-        if (player1.getScore() > player2.getScore()) {
-            return player1.getPlayerId();
+    private RoundEntity requireCurrentRound(RoundIdentifier round) {
+        if (round != currentRound) {
+            throw new GameProblems.RoundMismatchProblem(gameId, String.valueOf(round), String.valueOf(currentRound));
         }
-        if (player2.getScore() > player1.getScore()) {
-            return player2.getPlayerId();
-        }
-        return null;
+        return rounds.get(round);
     }
 
-    private GameEvent.GameEndedEvent buildGameEndedEvent(String winnerId, Instant endedAt) {
-        GamePlayerAggregate player1 = getPlayer(GamePlayer.PLAYER_1);
-        GamePlayerAggregate player2 = getPlayer(GamePlayer.PLAYER_2);
+    private void requireStartable(RoundEntity round) {
+        if (!round.is(RoundStatus.CREATED)) {
+            throw new GameProblems.RoundNotStartableProblem(gameId, round.getId().name(), round.getStatus().name());
+        }
+    }
 
+    private void requireRevealable(RoundEntity round) {
+        if (!round.is(RoundStatus.QUESTION_SHOWN)) {
+            throw new GameProblems.RoundNotRevealableProblem(gameId, round.getId().name(), round.getStatus().name());
+        }
+    }
+
+    private void requireAnswerable(RoundEntity round) {
+        if (!round.is(RoundStatus.ANSWERABLE)) {
+            throw new GameProblems.RoundNotRevealedProblem(gameId, round.getId().name(), round.getStatus().name());
+        }
+    }
+
+    /** Le temps retenu de la réponse, si elle tient dans le chrono et sa grâce. */
+    private long requireInTime(RoundEntity round, Instant receivedAt, Long clientElapsedMs) {
+        long serverElapsedMs = Duration.between(round.getRevealedAt(), receivedAt).toMillis();
+        long retainedMs = Rules.retainedAnswerMs(clientElapsedMs, serverElapsedMs);
+        if (receivedAt.isAfter(round.getAnswerDeadlineAt().plusMillis(Rules.ANSWER_GRACE_MS))
+                || retainedMs > Rules.ANSWER_WINDOW_MS) {
+            throw new GameProblems.AnswerAfterDeadlineProblem(gameId, round.getId().name(), retainedMs);
+        }
+        return retainedMs;
+    }
+
+    // ── Lectures de l'état ──
+
+    private boolean isOver() {
+        return status == GameStatus.FINISHED || status == GameStatus.CANCELED;
+    }
+
+    private PlayerIdentifier winnerByScore() {
+        ParticipantEntity first = participants.get(ParticipantIdentifier.PLAYER_1);
+        ParticipantEntity second = participants.get(ParticipantIdentifier.PLAYER_2);
+        if (first.getScore() == second.getScore()) {
+            return null;
+        }
+        return first.getScore() > second.getScore() ? first.getPlayerId() : second.getPlayerId();
+    }
+
+    private GameEvent.GameEndedEvent ended(PlayerIdentifier winnerId, Instant endedAt) {
+        ParticipantEntity first = participants.get(ParticipantIdentifier.PLAYER_1);
+        ParticipantEntity second = participants.get(ParticipantIdentifier.PLAYER_2);
         return new GameEvent.GameEndedEvent(
                 gameId,
                 winnerId,
-                player1.getPlayerId(),
-                player1.getPlayerName(),
-                player2.getPlayerId(),
-                player2.getPlayerName(),
+                first.getPlayerId(),
+                first.getPlayerName(),
+                second.getPlayerId(),
+                second.getPlayerName(),
                 topicId,
-                player1.getScore(),
-                player2.getScore(),
-                countCorrect(GamePlayer.PLAYER_1),
-                countCorrect(GamePlayer.PLAYER_2),
-                countFast(GamePlayer.PLAYER_1),
-                countFast(GamePlayer.PLAYER_2),
-                countImageCorrect(GamePlayer.PLAYER_1),
-                countImageCorrect(GamePlayer.PLAYER_2),
+                first.getScore(),
+                second.getScore(),
+                first.getCorrectAnswers(),
+                second.getCorrectAnswers(),
+                first.getFastAnswers(),
+                second.getFastAnswers(),
+                first.getIllustratedCorrectAnswers(),
+                second.getIllustratedCorrectAnswers(),
                 endedAt
         );
-    }
-
-    /**
-     * Bonnes réponses du joueur sur les questions **illustrées** (un round non répondu ne compte
-     * pas). Alimente le badge « Œil de lynx » de {@code joutio-player}.
-     */
-    private int countImageCorrect(GamePlayer player) {
-        return (int) rounds.values().stream()
-                .filter(round -> hasImage(round.getQuestion()))
-                .map(round -> round.getAnswer(player))
-                .filter(answer -> answer != null && answer.correct())
-                .count();
-    }
-
-    private static boolean hasImage(GameQuestion question) {
-        return question != null
-                && question.imageUrl() != null
-                && !question.imageUrl().isBlank();
-    }
-
-    private int countCorrect(GamePlayer player) {
-        return (int) rounds.values().stream()
-                .map(round -> round.getAnswer(player))
-                .filter(answer -> answer != null && answer.correct())
-                .count();
-    }
-
-    private int countFast(GamePlayer player) {
-        return (int) rounds.values().stream()
-                .filter(round -> {
-                    PlayerAnswer answer = round.getAnswer(player);
-
-                    if (answer == null || !answer.correct() || answer.answeredAt() == null || round.getRevealedAt() == null) {
-                        return false;
-                    }
-
-                    return Duration.between(round.getRevealedAt(), answer.answeredAt()).toSeconds()
-                            < GameRules.FAST_ANSWER_SECONDS;
-                })
-                .count();
-    }
-
-    private GameRoundType getNextRound(GameRoundType current) {
-        GameRoundType[] allRounds = GameRoundType.values();
-        int idx = current.ordinal();
-        return (idx + 1 < allRounds.length) ? allRounds[idx + 1] : null;
     }
 }

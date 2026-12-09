@@ -1,13 +1,14 @@
 package com.joutio.game.application.saga;
 
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.model.BotAnswer;
 import com.joutio.game.domain.model.BotDifficulty;
-import com.joutio.game.domain.model.GamePlayerType;
-import com.joutio.game.domain.model.GameQuestionChoice;
-import com.joutio.game.domain.model.GameRoundType;
-import com.joutio.game.domain.model.GameRules;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.model.Rules;
 import org.axonframework.test.saga.SagaTestFixture;
 import org.junit.jupiter.api.Test;
 
@@ -19,14 +20,14 @@ import java.util.List;
  * démarre immédiatement à la création : la saga n'émet aucune commande à la création (elle
  * planifie l'expiration), puis l'intro ({@code MATCH_INTRO}) déclenche le premier round.
  *
- * <p>Déterminisme : les commandes émises par les deadlines reprennent les instants et la réponse du
- * bot portés par les événements, jamais l'horloge ni un aléa.
+ * <p>Déterminisme : les commandes émises par les deadlines reprennent les instants portés par les événements, jamais
+ * l'horloge ni un aléa.
  */
 class GameFlowSagaTest {
 
-    private static final String GAME_ID = "game-1";
-    private static final String PLAYER_1 = "player-1";
-    private static final String PLAYER_2 = "player-2";
+    private static final GameIdentifier GAME_ID = new GameIdentifier("game-1");
+    private static final PlayerIdentifier PLAYER_1 = new PlayerIdentifier("player-1");
+    private static final PlayerIdentifier PLAYER_2 = new PlayerIdentifier("player-2");
 
     private final SagaTestFixture<GameFlowSaga> fixture =
             new SagaTestFixture<>(GameFlowSaga.class);
@@ -34,86 +35,56 @@ class GameFlowSagaTest {
     @Test
     void gameCreated_dispatchesNoCommand() {
         fixture.givenNoPriorActivity()
-                .whenPublishingA(gameCreated(GamePlayerType.HUMAN))
+                .whenPublishingA(gameCreated(PlayerType.HUMAN))
                 .expectNoDispatchedCommands();
-    }
-
-    @Test
-    void botAnswers_atTheDrawnInstant_forTheRevealedRound() {
-        Instant revealedAt = fixture.currentTime();
-        BotAnswer bot = new BotAnswer(GameQuestionChoice.C, revealedAt.plusMillis(2500));
-
-        fixture.givenAPublished(gameCreated(GamePlayerType.BOT))
-                .andThenAPublished(revealed(revealedAt, bot))
-                .whenTimeAdvancesTo(bot.answerAt())
-                .expectDispatchedCommands(new GameCommand.BotAnswerCommand(GAME_ID, GameRoundType.ROUND_1));
     }
 
     @Test
     void roundExpired_expiresTheRevealedRound() {
         Instant revealedAt = fixture.currentTime();
-        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt, null);
+        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt);
 
-        fixture.givenAPublished(gameCreated(GamePlayerType.HUMAN))
+        fixture.givenAPublished(gameCreated(PlayerType.HUMAN))
                 .andThenAPublished(revealed)
                 // L'expiration attend la grâce des réponses retardées par le réseau.
-                .whenTimeAdvancesTo(revealed.answerDeadlineAt().plusMillis(GameRules.ANSWER_GRACE_MS))
-                .expectDispatchedCommands(new GameCommand.ExpireRoundCommand(GAME_ID, GameRoundType.ROUND_1));
+                .whenTimeAdvancesTo(revealed.answerDeadlineAt().plusMillis(Rules.ANSWER_GRACE_MS))
+                .expectDispatchedCommands(new GameCommand.ExpireRoundCommand(GAME_ID, RoundIdentifier.ROUND_1));
     }
 
     @Test
     void roundExpiry_waitsForTheAnswerGrace() {
         Instant revealedAt = fixture.currentTime();
-        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt, null);
+        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt);
 
-        fixture.givenAPublished(gameCreated(GamePlayerType.HUMAN))
+        fixture.givenAPublished(gameCreated(PlayerType.HUMAN))
                 .andThenAPublished(revealed)
                 .whenTimeAdvancesTo(revealed.answerDeadlineAt())
                 .expectNoDispatchedCommands();
     }
 
-    /**
-     * Sous charge, l'échéance peut passer avant la réponse du bot (deadline en retard) : la saga n'envoie plus de
-     * réponse vide pour le bot, l'agrégat applique la réponse tirée (2026-11-19).
-     */
-    @Test
-    void lateBotDeadline_stillOnlyExpiresTheRound() {
-        Instant revealedAt = fixture.currentTime();
-        BotAnswer bot = new BotAnswer(GameQuestionChoice.C, revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS));
-        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt, bot);
-
-        fixture.givenAPublished(gameCreated(GamePlayerType.BOT))
-                .andThenAPublished(revealed)
-                .whenTimeAdvancesTo(revealed.answerDeadlineAt().plusMillis(GameRules.ANSWER_GRACE_MS))
-                .expectDispatchedCommands(
-                        new GameCommand.BotAnswerCommand(GAME_ID, GameRoundType.ROUND_1),
-                        new GameCommand.ExpireRoundCommand(GAME_ID, GameRoundType.ROUND_1));
-    }
-
-    private GameEvent.GameCreatedEvent gameCreated(GamePlayerType player2Type) {
+    private GameEvent.GameCreatedEvent gameCreated(PlayerType player2Type) {
         return new GameEvent.GameCreatedEvent(
                 GAME_ID,
-                "topic-1",
+                new TopicIdentifier("topic-1"),
                 PLAYER_1,
                 "Alpha",
                 PLAYER_2,
                 "Bravo",
                 player2Type,
                 List.of(),
-                player2Type == GamePlayerType.BOT ? BotDifficulty.NORMAL : null,
+                player2Type == PlayerType.BOT ? BotDifficulty.NORMAL : null,
                 null,
                 null,
                 fixture.currentTime()
         );
     }
 
-    private static GameEvent.QuestionRevealedEvent revealed(Instant revealedAt, BotAnswer botAnswer) {
+    private static GameEvent.QuestionRevealedEvent revealed(Instant revealedAt) {
         return new GameEvent.QuestionRevealedEvent(
                 GAME_ID,
-                GameRoundType.ROUND_1,
+                RoundIdentifier.ROUND_1,
                 revealedAt,
-                revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS),
-                botAnswer
+                revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS)
         );
     }
 }

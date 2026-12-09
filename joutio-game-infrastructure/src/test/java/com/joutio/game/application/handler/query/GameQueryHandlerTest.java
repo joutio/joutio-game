@@ -1,10 +1,12 @@
 package com.joutio.game.application.handler.query;
 
-import com.joutio.game.domain.model.Game;
-import com.joutio.game.domain.model.GameHistoryOutcome;
-import com.joutio.game.domain.model.GameHistorySort;
-import com.joutio.game.domain.model.GamePlayerType;
-import com.joutio.game.domain.model.PlayerGamesPage;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.QuestionIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
+import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
+import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.GameQuery;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GameQueryHandlerTest {
@@ -27,51 +28,41 @@ class GameQueryHandlerTest {
 
     @Test
     void servesTheGameAsTheProjectionHoldsIt() {
-        Game game = Game.builder().gameId("game-1").version(12).build();
-        when(repository.findById("game-1")).thenReturn(Optional.of(game));
+        Game game = Game.builder().gameId(new GameIdentifier("game-1")).version(12).build();
+        when(repository.findById(new GameIdentifier("game-1"))).thenReturn(Optional.of(game));
 
-        assertSame(game, handler.handle(new GameQuery.GetGameQuery("game-1")));
+        assertSame(game, handler.handle(new GameQuery.GetGameQuery(new GameIdentifier("game-1"))));
     }
 
     @Test
     void servesNothingBeforeTheProjectionWroteTheGame() {
-        when(repository.findById("game-1")).thenReturn(Optional.empty());
+        when(repository.findById(new GameIdentifier("game-1"))).thenReturn(Optional.empty());
 
-        assertNull(handler.handle(new GameQuery.GetGameQuery("game-1")));
+        assertNull(handler.handle(new GameQuery.GetGameQuery(new GameIdentifier("game-1"))));
     }
 
     @Test
     void servesTheActiveGamesOfThePlayer() {
-        List<Game> games = List.of(Game.builder().gameId("game-1").build());
-        when(repository.findInProgressGamesByPlayerId("me")).thenReturn(games);
+        List<Game> games = List.of(Game.builder().gameId(new GameIdentifier("game-1")).build());
+        when(repository.findInProgressGames(new PlayerIdentifier("me"))).thenReturn(games);
 
-        assertSame(games, handler.handle(new GameQuery.GetActiveGamesQuery("me")));
+        assertSame(games, handler.handle(new GameQuery.GetActiveGamesQuery(new PlayerIdentifier("me"))));
     }
 
     @Test
-    void playerHistoryDelegatesAllFilters() {
-        PlayerGamesPage page = new PlayerGamesPage(List.of(), 1, 20, 0, 0);
-        when(repository.findPlayerGames("me", "topic-1", "opponent-1",
-                GamePlayerType.BOT, GameHistoryOutcome.WIN, GameHistorySort.SCORE, 1, 20))
-                .thenReturn(page);
+    void playerHistoryDelegatesTheSearch() {
+        SearchRequest request = new SearchRequest(List.of(), List.of(), null);
+        SearchResponse<Game> page = new SearchResponse<>(List.of(), 0, 20, 0, 0, List.of(), true, true, true);
+        when(repository.findPlayerHistory(new PlayerIdentifier("me"), request)).thenReturn(page);
 
-        assertSame(page, handler.handle(new GameQuery.GetPlayerHistoryQuery(
-                "me", "topic-1", "opponent-1", GamePlayerType.BOT, GameHistoryOutcome.WIN, GameHistorySort.SCORE,
-                1, 20)));
-    }
-
-    @Test
-    void playerHistoryDefaultsToTheRecentOrder() {
-        handler.handle(new GameQuery.GetPlayerHistoryQuery("me", null, null, null, null, null, 0, 20));
-
-        verify(repository).findPlayerGames("me", null, null, null, null, GameHistorySort.RECENT, 0, 20);
+        assertSame(page, handler.handle(new GameQuery.GetPlayerHistoryQuery(new PlayerIdentifier("me"), request)));
     }
 
     @Test
     void playedQuestionIdsDelegateTopicAndPlayers() {
-        when(repository.findPlayedQuestionIds("topic-1", Set.of("p1", "p2"))).thenReturn(List.of("q1"));
+        when(repository.findPlayedQuestionIds(new TopicIdentifier("topic-1"), Set.of(new PlayerIdentifier("p1"), new PlayerIdentifier("p2")))).thenReturn(List.of(new QuestionIdentifier("q1")));
 
-        assertEquals(List.of("q1"),
-                handler.handle(new GameQuery.GetPlayedQuestionIdsQuery("topic-1", Set.of("p1", "p2"))));
+        assertEquals(List.of(new QuestionIdentifier("q1")),
+                handler.handle(new GameQuery.GetPlayedQuestionIdsQuery(new TopicIdentifier("topic-1"), Set.of(new PlayerIdentifier("p1"), new PlayerIdentifier("p2")))));
     }
 }

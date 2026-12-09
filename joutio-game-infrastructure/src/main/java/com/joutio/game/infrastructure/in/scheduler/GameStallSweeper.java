@@ -1,7 +1,8 @@
 package com.joutio.game.infrastructure.in.scheduler;
 
 import com.joutio.game.domain.command.GameCommand;
-import com.joutio.game.domain.model.GameDeadline;
+import com.joutio.game.application.saga.Deadline;
+import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.slf4j.Logger;
@@ -12,8 +13,8 @@ import java.time.Instant;
 
 /**
  * Filet des parties dont la deadline de manche (en mémoire) a été perdue avec son pod : une partie
- * en cours sans activité depuis {@link GameDeadline#GAME_STALL} est annulée
- * ({@link GameDeadline#GAME_STALLED_REASON}) plutôt que d'attendre {@code GAME_EXPIRED} (24 h).
+ * en cours sans activité depuis {@link Deadline#GAME_STALL} est annulée
+ * ({@link CancelReason#GAME_STALLED}) plutôt que d'attendre {@code GAME_EXPIRED} (24 h).
  * Commande idempotente (sans effet sur une partie close). Planifié par {@link SweepTaskConfiguration}.
  */
 @Component
@@ -30,10 +31,10 @@ public class GameStallSweeper {
     }
 
     public void sweep() {
-        gameRepositoryPort.findStalledInProgressIds(Instant.now().minus(GameDeadline.GAME_STALL))
+        gameRepositoryPort.findStalledGames(Instant.now().minus(Deadline.GAME_STALL))
                 .forEach(gameId -> {
                     logger.warn("Partie bloquée, annulation: gameId={}", gameId);
-                    commandGateway.send(new GameCommand.CancelGameCommand(gameId, GameDeadline.GAME_STALLED_REASON))
+                    commandGateway.send(new GameCommand.CancelGameCommand(gameId, CancelReason.GAME_STALLED))
                             .exceptionally(error -> {
                                 logger.debug("Annulation de partie bloquée ignorée: gameId={} ({})",
                                         gameId, error.getMessage());

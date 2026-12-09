@@ -1,24 +1,27 @@
 package com.joutio.game.domain.aggregate;
 
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.QuestionIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+
 import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.exception.GameExceptions;
-import com.joutio.game.domain.model.BotAnswer;
+import com.joutio.game.domain.exception.GameProblems;
 import com.joutio.game.domain.model.BotDifficulty;
-import com.joutio.game.domain.model.GamePlayerType;
-import com.joutio.game.domain.model.GameQuestion;
-import com.joutio.game.domain.model.GameQuestionChoice;
-import com.joutio.game.domain.model.GameQuestionContent;
-import com.joutio.game.domain.model.GameRoundType;
-import com.joutio.game.domain.model.GameRules;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.model.QuestionSnapshot;
+import com.joutio.game.domain.model.Choice;
+import com.joutio.game.domain.model.QuestionContent;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.model.Rules;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -33,10 +36,10 @@ import java.util.stream.IntStream;
  */
 class GameAggregateTest {
 
-    private static final String GAME_ID = "game-1";
-    private static final String TOPIC_ID = "topic-1";
-    private static final String PLAYER_1 = "player-1";
-    private static final String PLAYER_2 = "player-2";
+    private static final GameIdentifier GAME_ID = new GameIdentifier("game-1");
+    private static final TopicIdentifier TOPIC_ID = new TopicIdentifier("topic-1");
+    private static final PlayerIdentifier PLAYER_1 = new PlayerIdentifier("player-1");
+    private static final PlayerIdentifier PLAYER_2 = new PlayerIdentifier("player-2");
     private static final PlayerProgressSnapshot PLAYER_1_PROGRESS = new PlayerProgressSnapshot(220);
     private static final PlayerProgressSnapshot PLAYER_2_PROGRESS = new PlayerProgressSnapshot(200);
 
@@ -77,25 +80,25 @@ class GameAggregateTest {
     void createGame_withFewerThanSevenQuestions_isRejected() {
         GameCommand.CreateGameCommand command = new GameCommand.CreateGameCommand(
                 GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
-                GamePlayerType.HUMAN, null,
+                PlayerType.HUMAN, null,
                 PLAYER_1_PROGRESS, PLAYER_2_PROGRESS,
-                questions().subList(0, GameRules.TOTAL_ROUNDS - 1));
+                questions().subList(0, Rules.TOTAL_ROUNDS - 1));
 
         fixture.givenNoPriorActivity()
                 .when(command)
-                .expectException(GameExceptions.NotEnoughQuestionsProblem.class);
+                .expectException(GameProblems.NotEnoughQuestionsProblem.class);
     }
 
     @Test
-    void createGame_withBlankPlayer2_isRejected() {
+    void createGame_withoutPlayer2_isRejected() {
         GameCommand.CreateGameCommand command = new GameCommand.CreateGameCommand(
-                GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", " ", "Bravo",
-                GamePlayerType.HUMAN, null,
+                GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", null, "Bravo",
+                PlayerType.HUMAN, null,
                 PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, questions());
 
         fixture.givenNoPriorActivity()
                 .when(command)
-                .expectException(GameExceptions.MissingPlayerProblem.class);
+                .expectException(GameProblems.MissingParticipantProblem.class);
     }
 
     @Test
@@ -104,15 +107,15 @@ class GameAggregateTest {
 
         fixture.given(concat(created(), roundStarted(shownAt)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, shownAt.plusMillis(500), null))
-                .expectException(GameExceptions.RoundNotRevealedProblem.class);
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, shownAt.plusMillis(500), null))
+                .expectException(GameProblems.RoundNotRevealedProblem.class);
     }
 
     @Test
     void revealBeforeQuestionShown_isRejected() {
         fixture.given(created())
                 .when(new GameCommand.RevealQuestionCommand(GAME_ID))
-                .expectException(GameExceptions.RoundNotRevealableProblem.class);
+                .expectException(GameProblems.RoundNotRevealableProblem.class);
     }
 
     @Test
@@ -123,34 +126,7 @@ class GameAggregateTest {
                 .when(new GameCommand.RevealQuestionCommand(GAME_ID))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionRevealedEvent.class,
-                        e -> ((GameEvent.QuestionRevealedEvent) e).round() == GameRoundType.ROUND_1));
-    }
-
-    @Test
-    void revealQuestion_humanGame_drawsNoBotAnswer() {
-        fixture.given(concat(created(), roundStarted(Instant.now())))
-                .when(new GameCommand.RevealQuestionCommand(GAME_ID))
-                .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
-                        GameEvent.QuestionRevealedEvent.class,
-                        e -> ((GameEvent.QuestionRevealedEvent) e).botAnswer() == null));
-    }
-
-    @Test
-    void revealQuestion_botGame_carriesBotAnswerWithinDifficultyWindow() {
-        BotDifficulty difficulty = BotDifficulty.HARD;
-
-        fixture.given(concat(created(GamePlayerType.BOT, difficulty), roundStarted(Instant.now())))
-                .when(new GameCommand.RevealQuestionCommand(GAME_ID))
-                .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
-                        GameEvent.QuestionRevealedEvent.class,
-                        e -> {
-                            GameEvent.QuestionRevealedEvent revealed = (GameEvent.QuestionRevealedEvent) e;
-                            BotAnswer bot = revealed.botAnswer();
-                            long delay = Duration.between(revealed.revealedAt(), bot.answerAt()).toMillis();
-                            return bot.choice() != null
-                                    && delay >= difficulty.minAnswerDelayMillis()
-                                    && delay <= difficulty.maxAnswerDelayMillis();
-                        }));
+                        e -> ((GameEvent.QuestionRevealedEvent) e).round() == RoundIdentifier.ROUND_1));
     }
 
     @Test
@@ -168,26 +144,26 @@ class GameAggregateTest {
     @Test
     void forfeitByNonPlayer_isRejected() {
         fixture.given(created())
-                .when(new GameCommand.ForfeitGameCommand(GAME_ID, "stranger"))
-                .expectException(GameExceptions.PlayerNotInGameProblem.class);
+                .when(new GameCommand.ForfeitGameCommand(GAME_ID, new PlayerIdentifier("stranger")))
+                .expectException(GameProblems.ParticipantNotInGameProblem.class);
     }
 
     @Test
     void forfeit_whenNotInProgress_isRejected() {
         fixture.given(finished())
                 .when(new GameCommand.ForfeitGameCommand(GAME_ID, PLAYER_1))
-                .expectException(GameExceptions.GameNotInProgressProblem.class);
+                .expectException(GameProblems.GameNotInProgressProblem.class);
     }
 
     @Test
     void answerAfterReveal_scoresFromRevealAndReportsCorrect() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
         Instant answeredAt = revealedAt.plusSeconds(2);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, answeredAt, null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, answeredAt, null))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {
@@ -202,14 +178,14 @@ class GameAggregateTest {
     @Test
     void answer_retainsTheClientTimeBoundedByTheServerTime() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
         Instant receivedAt = revealedAt.plusMillis(2400);
 
         assertAnsweredIn(revealedAt, receivedAt, 2000L, 2000);
         // Le client ne peut pas se déclarer plus lent que le serveur ne l'a vu…
         assertAnsweredIn(revealedAt, receivedAt, 3000L, 2400);
         // …ni plus rapide qu'un humain : la triche ne gagne pas plus que la latence.
-        assertAnsweredIn(revealedAt, receivedAt, 10L, (int) GameRules.MIN_HUMAN_ANSWER_MS);
+        assertAnsweredIn(revealedAt, receivedAt, 10L, (int) Rules.MIN_HUMAN_ANSWER_MS);
         // Client sans mesure : le temps serveur.
         assertAnsweredIn(revealedAt, receivedAt, null, 2400);
     }
@@ -218,8 +194,8 @@ class GameAggregateTest {
     @Test
     void answer_withinTheGrace_isAcceptedWhenTheClientTimeFitsTheRound() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        Instant receivedAt = revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS + 600);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
+        Instant receivedAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS + 600);
 
         assertAnsweredIn(revealedAt, receivedAt, 9_700L, 9_700);
     }
@@ -236,31 +212,31 @@ class GameAggregateTest {
     @Test
     void answer_afterTheGrace_isRejected() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        Instant receivedAt = revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS + GameRules.ANSWER_GRACE_MS + 1);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
+        Instant receivedAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS + Rules.ANSWER_GRACE_MS + 1);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, receivedAt, 5_000L))
-                .expectException(GameExceptions.AnswerAfterDeadlineProblem.class);
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, 5_000L))
+                .expectException(GameProblems.AnswerAfterDeadlineProblem.class);
     }
 
     @Test
     void answer_withinTheGraceButOverTheRound_isRejected() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        Instant receivedAt = revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS + 500);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
+        Instant receivedAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS + 500);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, receivedAt, GameRules.ANSWER_WINDOW_MS + 300))
-                .expectException(GameExceptions.AnswerAfterDeadlineProblem.class);
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, Rules.ANSWER_WINDOW_MS + 300))
+                .expectException(GameProblems.AnswerAfterDeadlineProblem.class);
     }
 
     private void assertAnsweredIn(Instant revealedAt, Instant receivedAt, Long clientElapsedMs, int expectedMs) {
-        fixture.given(concat(created(), roundStarted(revealedAt.minusMillis(GameRules.QUESTION_REVEAL_MS)), revealed(revealedAt)))
+        fixture.given(concat(created(), roundStarted(revealedAt.minusMillis(Rules.QUESTION_REVEAL_MS)), revealed(revealedAt)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, receivedAt, clientElapsedMs))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, clientElapsedMs))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {
@@ -274,13 +250,13 @@ class GameAggregateTest {
     @Test
     void answer_resentForAnAlreadyAnsweredRound_isIgnored() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt),
-                        new GameEvent.QuestionAnsweredEvent(GAME_ID, GameRoundType.ROUND_1, questions().get(0).questionId(),
-                                PLAYER_1, GamePlayerType.HUMAN, GameQuestionChoice.A, true, revealedAt.plusSeconds(2), 18, 2000)))
+                        new GameEvent.QuestionAnsweredEvent(GAME_ID, RoundIdentifier.ROUND_1, questions().get(0).questionId(),
+                                PLAYER_1, PlayerType.HUMAN, Choice.A, true, revealedAt.plusSeconds(2), 18, 2000)))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_1, GameQuestionChoice.A, revealedAt.plusSeconds(3), null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, revealedAt.plusSeconds(3), null))
                 .expectNoEvents();
     }
 
@@ -289,79 +265,62 @@ class GameAggregateTest {
     void answer_forAnotherRound_isRejected() {
         Instant shownAt = Instant.now();
 
-        fixture.given(concat(created(), roundStarted(shownAt), revealed(shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS))))
+        fixture.given(concat(created(), roundStarted(shownAt), revealed(shownAt.plusMillis(Rules.QUESTION_REVEAL_MS))))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, GameRoundType.ROUND_2, GameQuestionChoice.A, shownAt.plusSeconds(4), null))
-                .expectException(GameExceptions.RoundMismatchProblem.class);
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_2, Choice.A, shownAt.plusSeconds(4), null))
+                .expectException(GameProblems.RoundMismatchProblem.class);
     }
 
-    /** Échéance avant la réponse du bot (deadline en retard sous charge) : le bot garde la réponse tirée. */
     @Test
-    void expireRound_botGame_recordsTheDrawnBotAnswerAndAnEmptyHumanAnswer() {
+    void botAnswer_isAnOrdinaryAnswer() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        BotAnswer bot = new BotAnswer(GameQuestionChoice.A, revealedAt.plusSeconds(3));
-        GameEvent.QuestionRevealedEvent revealed = revealedWithBot(revealedAt, bot);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
-        fixture.given(concat(created(GamePlayerType.BOT, BotDifficulty.NORMAL), roundStarted(shownAt), revealed))
-                .when(new GameCommand.ExpireRoundCommand(GAME_ID, GameRoundType.ROUND_1))
+        fixture.given(concat(created(PlayerType.BOT, BotDifficulty.NORMAL), roundStarted(shownAt), revealed(revealedAt)))
+                .when(new GameCommand.AnswerQuestionCommand(GAME_ID, PLAYER_2, RoundIdentifier.ROUND_1, Choice.B,
+                        revealedAt.plusSeconds(2), null))
+                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
+                        GameEvent.QuestionAnsweredEvent.class,
+                        e -> {
+                            GameEvent.QuestionAnsweredEvent answered = (GameEvent.QuestionAnsweredEvent) e;
+                            return answered.playerId().equals(PLAYER_2)
+                                    && answered.playerType() == PlayerType.BOT
+                                    && answered.choice() == Choice.B
+                                    && answered.timeMs() == 2000;
+                        }));
+    }
+
+    @Test
+    void expireRound_recordsAnEmptyAnswerForEachParticipantWhoDidNotAnswer() {
+        Instant shownAt = Instant.now();
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
+        GameEvent.QuestionRevealedEvent revealed = revealed(revealedAt);
+
+        fixture.given(concat(created(), roundStarted(shownAt), revealed))
+                .when(new GameCommand.ExpireRoundCommand(GAME_ID, RoundIdentifier.ROUND_1))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {
                             GameEvent.QuestionAnsweredEvent answered = (GameEvent.QuestionAnsweredEvent) e;
                             return answered.playerId().equals(PLAYER_2)
-                                    && answered.choice() == GameQuestionChoice.A
-                                    && answered.correct()
-                                    && answered.answeredAt().equals(bot.answerAt());
-                        }))
-                .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
-                        GameEvent.QuestionAnsweredEvent.class,
-                        e -> {
-                            GameEvent.QuestionAnsweredEvent answered = (GameEvent.QuestionAnsweredEvent) e;
-                            return answered.playerId().equals(PLAYER_1)
                                     && answered.choice() == null
                                     && answered.answeredAt().equals(revealed.answerDeadlineAt());
                         }));
     }
 
     @Test
-    void botAnswer_recordsTheDrawnChoiceAtItsInstant() {
+    void expireRound_forARoundNoLongerCurrent_isRejected() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        BotAnswer bot = new BotAnswer(GameQuestionChoice.B, revealedAt.plusSeconds(2));
-
-        fixture.given(concat(created(GamePlayerType.BOT, BotDifficulty.NORMAL), roundStarted(shownAt), revealedWithBot(revealedAt, bot)))
-                .when(new GameCommand.BotAnswerCommand(GAME_ID, GameRoundType.ROUND_1))
-                .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
-                        GameEvent.QuestionAnsweredEvent.class,
-                        e -> {
-                            GameEvent.QuestionAnsweredEvent answered = (GameEvent.QuestionAnsweredEvent) e;
-                            return answered.playerId().equals(PLAYER_2)
-                                    && answered.choice() == GameQuestionChoice.B
-                                    && !answered.correct()
-                                    && answered.timeMs() == 2000;
-                        }));
+        fixture.given(concat(created(), roundStarted(shownAt), revealed(shownAt.plusMillis(Rules.QUESTION_REVEAL_MS))))
+                .when(new GameCommand.ExpireRoundCommand(GAME_ID, RoundIdentifier.ROUND_2))
+                .expectException(GameProblems.RoundMismatchProblem.class);
     }
 
     @Test
-    void botAnswer_onceTheBotHasAnswered_isIgnored() {
-        Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
-        BotAnswer bot = new BotAnswer(GameQuestionChoice.B, revealedAt.plusSeconds(2));
-
-        fixture.given(concat(created(GamePlayerType.BOT, BotDifficulty.NORMAL), roundStarted(shownAt), revealedWithBot(revealedAt, bot),
-                        new GameEvent.QuestionAnsweredEvent(GAME_ID, GameRoundType.ROUND_1, questions().get(0).questionId(),
-                                PLAYER_2, GamePlayerType.BOT, GameQuestionChoice.B, false, bot.answerAt(), 0, 2000)))
-                .when(new GameCommand.BotAnswerCommand(GAME_ID, GameRoundType.ROUND_1))
-                .expectNoEvents();
-    }
-
-    @Test
-    void expireRound_forARoundNoLongerCurrent_isIgnored() {
-        Instant shownAt = Instant.now();
-        fixture.given(concat(created(), roundStarted(shownAt), revealed(shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS))))
-                .when(new GameCommand.ExpireRoundCommand(GAME_ID, GameRoundType.ROUND_2))
-                .expectNoEvents();
+    void startRound_whenTheGameIsOver_isRejected() {
+        fixture.given(finished())
+                .when(new GameCommand.StartRoundCommand(GAME_ID))
+                .expectException(GameProblems.GameNotInProgressProblem.class);
     }
 
     // ── Fixtures ──
@@ -376,23 +335,23 @@ class GameAggregateTest {
     private GameCommand.CreateGameCommand createCommand() {
         return new GameCommand.CreateGameCommand(
                 GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
-                GamePlayerType.HUMAN, null,
+                PlayerType.HUMAN, null,
                 PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, questions());
     }
 
     /** La partie naît démarrée : {@code GameCreatedEvent} puis {@code GameStartedEvent}. */
     private Object[] created() {
-        return created(GamePlayerType.HUMAN, null);
+        return created(PlayerType.HUMAN, null);
     }
 
-    private Object[] created(GamePlayerType player2Type, BotDifficulty botDifficulty) {
+    private Object[] created(PlayerType player2Type, BotDifficulty botDifficulty) {
         Instant now = Instant.now();
         return new Object[]{
                 new GameEvent.GameCreatedEvent(
                         GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
                         player2Type, questions(), botDifficulty,
                         PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, now),
-                new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(GameRules.MATCH_INTRO_MS))
+                new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(Rules.MATCH_INTRO_MS))
         };
     }
 
@@ -417,17 +376,16 @@ class GameAggregateTest {
     private GameEvent.RoundStartedEvent roundStarted(Instant shownAt) {
         return new GameEvent.RoundStartedEvent(
                 GAME_ID,
-                GameRoundType.ROUND_1,
-                questions().get(0),
+                RoundIdentifier.ROUND_1,
                 shownAt,
-                shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS)
+                shownAt.plusMillis(Rules.QUESTION_REVEAL_MS)
         );
     }
 
     @Test
     void endGame_countsCorrectAnswersOnImageQuestions() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
         Instant answeredAt = revealedAt.plusSeconds(2);
 
         fixture.given(concat(createdWithImages(), roundStarted(shownAt), revealed(revealedAt),
@@ -445,7 +403,7 @@ class GameAggregateTest {
     @Test
     void endGame_ignoresImageCountingWithoutIllustration() {
         Instant shownAt = Instant.now();
-        Instant revealedAt = shownAt.plusMillis(GameRules.QUESTION_REVEAL_MS);
+        Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
         Instant answeredAt = revealedAt.plusSeconds(2);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt),
@@ -461,18 +419,14 @@ class GameAggregateTest {
     }
 
     private GameEvent.QuestionRevealedEvent revealed(Instant revealedAt) {
-        return revealedWithBot(revealedAt, null);
-    }
-
-    private GameEvent.QuestionRevealedEvent revealedWithBot(Instant revealedAt, BotAnswer botAnswer) {
         return new GameEvent.QuestionRevealedEvent(
                 GAME_ID,
-                GameRoundType.ROUND_1,
+                RoundIdentifier.ROUND_1,
                 revealedAt,
-                revealedAt.plusMillis(GameRules.ANSWER_WINDOW_MS),
-                botAnswer
+                revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS)
         );
     }
+
 
     /** Même partie, mais toutes les questions sont **illustrées**. */
     private Object[] createdWithImages() {
@@ -480,15 +434,15 @@ class GameAggregateTest {
         return new Object[]{
                 new GameEvent.GameCreatedEvent(
                         GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
-                        GamePlayerType.HUMAN, imageQuestions(), null,
+                        PlayerType.HUMAN, imageQuestions(), null,
                         PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, now),
-                new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(GameRules.MATCH_INTRO_MS))
+                new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(Rules.MATCH_INTRO_MS))
         };
     }
 
-    private static List<GameQuestion> imageQuestions() {
+    private static List<QuestionSnapshot> imageQuestions() {
         return questions().stream()
-                .map(question -> new GameQuestion(
+                .map(question -> new QuestionSnapshot(
                         question.questionId(),
                         question.translations(),
                         "https://media.joutio.com/wikipedia/illustration.png",
@@ -499,32 +453,32 @@ class GameAggregateTest {
 
     private static GameEvent.QuestionAnsweredEvent answeredCorrectlyByPlayer1(Instant answeredAt) {
         return new GameEvent.QuestionAnsweredEvent(
-                GAME_ID, GameRoundType.ROUND_1, "question-0", PLAYER_1,
-                GamePlayerType.HUMAN, GameQuestionChoice.A, true, answeredAt, 10, 2000);
+                GAME_ID, RoundIdentifier.ROUND_1, new QuestionIdentifier("question-0"), PLAYER_1,
+                PlayerType.HUMAN, Choice.A, true, answeredAt, 10, 2000);
     }
 
-    private static List<GameQuestion> questions() {
-        return IntStream.range(0, GameRules.TOTAL_ROUNDS)
-                .mapToObj(i -> new GameQuestion(
-                        "question-" + i,
+    private static List<QuestionSnapshot> questions() {
+        return IntStream.range(0, Rules.TOTAL_ROUNDS)
+                .mapToObj(i -> new QuestionSnapshot(
+                        new QuestionIdentifier("question-" + i),
                         Map.of(
-                                Language.FR, new GameQuestionContent(
+                                Language.FR, new QuestionContent(
                                         "Question " + i,
                                         Map.of(
-                                                GameQuestionChoice.A, "Réponse A",
-                                                GameQuestionChoice.B, "Réponse B",
-                                                GameQuestionChoice.C, "Réponse C",
-                                                GameQuestionChoice.D, "Réponse D"), null),
-                                Language.EN, new GameQuestionContent(
+                                                Choice.A, "Réponse A",
+                                                Choice.B, "Réponse B",
+                                                Choice.C, "Réponse C",
+                                                Choice.D, "Réponse D"), null),
+                                Language.EN, new QuestionContent(
                                         "Question " + i,
                                         Map.of(
-                                                GameQuestionChoice.A, "Answer A",
-                                                GameQuestionChoice.B, "Answer B",
-                                                GameQuestionChoice.C, "Answer C",
-                                                GameQuestionChoice.D, "Answer D"), null)),
+                                                Choice.A, "Answer A",
+                                                Choice.B, "Answer B",
+                                                Choice.C, "Answer C",
+                                                Choice.D, "Answer D"), null)),
                         null,
                         null,
-                        GameQuestionChoice.A))
+                        Choice.A))
                 .toList();
     }
 }

@@ -9,7 +9,14 @@ import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.exception.GameProblems;
+import com.joutio.game.domain.exception.GameValueProblems;
 import com.joutio.game.domain.model.BotDifficulty;
+import com.joutio.game.domain.model.GameQuestions;
+import com.joutio.game.domain.model.MediaUrl;
+import com.joutio.game.domain.model.PlayerName;
+import com.joutio.game.domain.model.QuestionAnswers;
+import com.joutio.game.domain.model.QuestionContents;
+import com.joutio.game.domain.model.QuestionText;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.QuestionSnapshot;
 import com.joutio.game.domain.model.Choice;
@@ -27,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 /**
  * Test Axon in-memory de l'agrégat {@link GameAggregate} via {@link AggregateTestFixture}.
  *
@@ -40,6 +49,8 @@ class GameAggregateTest {
     private static final TopicIdentifier TOPIC_ID = new TopicIdentifier("topic-1");
     private static final PlayerIdentifier PLAYER_1 = new PlayerIdentifier("player-1");
     private static final PlayerIdentifier PLAYER_2 = new PlayerIdentifier("player-2");
+    private static final PlayerName ALPHA = new PlayerName("Alpha");
+    private static final PlayerName BRAVO = new PlayerName("Bravo");
     private static final PlayerProgressSnapshot PLAYER_1_PROGRESS = new PlayerProgressSnapshot(220);
     private static final PlayerProgressSnapshot PLAYER_2_PROGRESS = new PlayerProgressSnapshot(200);
 
@@ -77,28 +88,10 @@ class GameAggregateTest {
     }
 
     @Test
-    void createGame_withFewerThanSevenQuestions_isRejected() {
-        GameCommand.CreateGameCommand command = new GameCommand.CreateGameCommand(
-                GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
-                PlayerType.HUMAN, null,
-                PLAYER_1_PROGRESS, PLAYER_2_PROGRESS,
-                questions().subList(0, Rules.TOTAL_ROUNDS - 1));
+    void questions_fewerThanOnePerRound_areRejected() {
+        List<QuestionSnapshot> sixQuestions = questions().values().subList(0, Rules.TOTAL_ROUNDS - 1);
 
-        fixture.givenNoPriorActivity()
-                .when(command)
-                .expectException(GameProblems.NotEnoughQuestionsProblem.class);
-    }
-
-    @Test
-    void createGame_withoutPlayer2_isRejected() {
-        GameCommand.CreateGameCommand command = new GameCommand.CreateGameCommand(
-                GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", null, "Bravo",
-                PlayerType.HUMAN, null,
-                PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, questions());
-
-        fixture.givenNoPriorActivity()
-                .when(command)
-                .expectException(GameProblems.MissingParticipantProblem.class);
+        assertThrows(GameValueProblems.NotEnoughQuestionsProblem.class, () -> new GameQuestions(sixQuestions));
     }
 
     @Test
@@ -253,7 +246,7 @@ class GameAggregateTest {
         Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt),
-                        new GameEvent.QuestionAnsweredEvent(GAME_ID, RoundIdentifier.ROUND_1, questions().get(0).questionId(),
+                        new GameEvent.QuestionAnsweredEvent(GAME_ID, RoundIdentifier.ROUND_1, questions().of(RoundIdentifier.ROUND_1).questionId(),
                                 PLAYER_1, PlayerType.HUMAN, Choice.A, true, revealedAt.plusSeconds(2), 18, 2000)))
                 .when(new GameCommand.AnswerQuestionCommand(
                         GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, revealedAt.plusSeconds(3), null))
@@ -334,7 +327,7 @@ class GameAggregateTest {
 
     private GameCommand.CreateGameCommand createCommand() {
         return new GameCommand.CreateGameCommand(
-                GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
+                GAME_ID, TOPIC_ID, PLAYER_1, ALPHA, PLAYER_2, BRAVO,
                 PlayerType.HUMAN, null,
                 PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, questions());
     }
@@ -348,7 +341,7 @@ class GameAggregateTest {
         Instant now = Instant.now();
         return new Object[]{
                 new GameEvent.GameCreatedEvent(
-                        GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
+                        GAME_ID, TOPIC_ID, PLAYER_1, ALPHA, PLAYER_2, BRAVO,
                         player2Type, questions(), botDifficulty,
                         PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, now),
                 new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(Rules.MATCH_INTRO_MS))
@@ -363,8 +356,8 @@ class GameAggregateTest {
         return new GameEvent.GameEndedEvent(
                 GAME_ID,
                 PLAYER_1,
-                PLAYER_1, "Alpha",
-                PLAYER_2, "Bravo",
+                PLAYER_1, ALPHA,
+                PLAYER_2, BRAVO,
                 TOPIC_ID,
                 20, 10,
                 2, 1,
@@ -433,22 +426,24 @@ class GameAggregateTest {
         Instant now = Instant.now();
         return new Object[]{
                 new GameEvent.GameCreatedEvent(
-                        GAME_ID, TOPIC_ID, PLAYER_1, "Alpha", PLAYER_2, "Bravo",
+                        GAME_ID, TOPIC_ID, PLAYER_1, ALPHA, PLAYER_2, BRAVO,
                         PlayerType.HUMAN, imageQuestions(), null,
                         PLAYER_1_PROGRESS, PLAYER_2_PROGRESS, now),
                 new GameEvent.GameStartedEvent(GAME_ID, now, now.plusMillis(Rules.MATCH_INTRO_MS))
         };
     }
 
-    private static List<QuestionSnapshot> imageQuestions() {
-        return questions().stream()
+    private static GameQuestions imageQuestions() {
+        MediaUrl image = new MediaUrl("https://media.joutio.com/wikipedia/illustration.png");
+        List<QuestionSnapshot> illustrated = questions().values().stream()
                 .map(question -> new QuestionSnapshot(
                         question.questionId(),
                         question.translations(),
-                        "https://media.joutio.com/wikipedia/illustration.png",
+                        image,
                         question.difficulty(),
                         question.correctAnswer()))
                 .toList();
+        return new GameQuestions(illustrated);
     }
 
     private static GameEvent.QuestionAnsweredEvent answeredCorrectlyByPlayer1(Instant answeredAt) {
@@ -457,28 +452,26 @@ class GameAggregateTest {
                 PlayerType.HUMAN, Choice.A, true, answeredAt, 10, 2000);
     }
 
-    private static List<QuestionSnapshot> questions() {
-        return IntStream.range(0, Rules.TOTAL_ROUNDS)
+    private static GameQuestions questions() {
+        List<QuestionSnapshot> questions = IntStream.range(0, Rules.TOTAL_ROUNDS)
                 .mapToObj(i -> new QuestionSnapshot(
                         new QuestionIdentifier("question-" + i),
-                        Map.of(
-                                Language.FR, new QuestionContent(
-                                        "Question " + i,
-                                        Map.of(
-                                                Choice.A, "Réponse A",
-                                                Choice.B, "Réponse B",
-                                                Choice.C, "Réponse C",
-                                                Choice.D, "Réponse D"), null),
-                                Language.EN, new QuestionContent(
-                                        "Question " + i,
-                                        Map.of(
-                                                Choice.A, "Answer A",
-                                                Choice.B, "Answer B",
-                                                Choice.C, "Answer C",
-                                                Choice.D, "Answer D"), null)),
+                        new QuestionContents(Map.of(
+                                Language.FR, content("Question " + i, "Réponse"),
+                                Language.EN, content("Question " + i, "Answer"))),
                         null,
                         null,
                         Choice.A))
                 .toList();
+        return new GameQuestions(questions);
+    }
+
+    private static QuestionContent content(String text, String answerPrefix) {
+        QuestionAnswers answers = new QuestionAnswers(Map.of(
+                Choice.A, answerPrefix + " A",
+                Choice.B, answerPrefix + " B",
+                Choice.C, answerPrefix + " C",
+                Choice.D, answerPrefix + " D"));
+        return new QuestionContent(new QuestionText(text), answers, null);
     }
 }

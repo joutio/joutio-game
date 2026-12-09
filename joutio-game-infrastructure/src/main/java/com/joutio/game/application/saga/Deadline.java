@@ -16,7 +16,7 @@ public interface Deadline {
     Duration GAME_EXPIRED_TIMEOUT = Duration.ofHours(24);
 
     /**
-     * Filet du balayeur ({@code GameStallSweeper}) : une partie en cours sans échéance de manche
+     * Filet du balayeur ({@code GameStallService}) : une partie en cours sans échéance de manche
      * depuis ce délai a perdu sa deadline en mémoire avec son pod. Très au-delà de la plus longue
      * phase normale (intro, révélation, chrono, transition).
      */

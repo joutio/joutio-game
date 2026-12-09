@@ -12,15 +12,19 @@ Lire : `../../AGENTS.md`, [`docs/backend/axon.md`](../../docs/backend/axon.md), 
 Service de référence du [standard](../../docs/backend/standard-service.md) (ADR 0004).
 
 - `GameAggregate` (avec cache d'agrégats Axon) : participants (`ParticipantEntity`, `ParticipantIdentifier`
-  `PLAYER_1`/`PLAYER_2`) et manches (`RoundEntity`, `RoundIdentifier`), dans des `Map` de la racine, sans
-  `@AggregateMember`. Une partie est **créée par la salle** (matchmaking) : la salle garantit la présence des deux
+  `PLAYER_1`/`PLAYER_2`) et manches (`RoundEntity`, `RoundIdentifier`), dans des `List` de la racine, sans
+  `@AggregateMember`. L'agrégat ne vérifie que les transitions (partie en cours, manche courante, phase, délai). Une partie est **créée par la salle** (matchmaking) : la salle garantit la présence des deux
   joueurs et **prépare** les questions.
 - `CreateGameCommand` porte :
-  - les 7 `QuestionSnapshot`, avec tous leurs contenus localisés ;
-  - un `PlayerProgressSnapshot` par joueur humain.
+  - `GameQuestions` : les 7 `QuestionSnapshot`, une par manche, avec tous leurs contenus localisés ;
+  - les noms des joueurs (`PlayerName`) et un `PlayerProgressSnapshot` par joueur humain.
 
-  Le mapping `theme.Question → QuestionSnapshot` est fait par l'émetteur. Moins de 7 questions →
-  `NotEnoughQuestionsProblem`.
+  Le mapping `theme.Question → QuestionSnapshot` est fait par l'émetteur. Autre chose que 7 questions →
+  `NotEnoughQuestionsProblem` (`GameValueProblems`, levé à la construction de `GameQuestions`).
+- Value objects (`domain/model`), validés à leur construction et sérialisés comme leur valeur (le JSON ne change pas) :
+  `PlayerName`, `GameQuestions`, `QuestionSnapshot` (`QuestionContents` par langue, `MediaUrl`,
+  `QuestionDifficulty` `EASY|MEDIUM|HARD|EXPERT`), `QuestionContent` (`QuestionText`, `QuestionAnswers` une
+  par `Choice`, `ImageAlt`). En base, les contenus passent par le record de stockage `QuestionContentJson`.
 - Le domaine ignore le bot : c'est un participant de type `BOT` (le compte système, `JoutioConstants.SYSTEM_USER_ID`),
   joué par `BotPlayerSaga` avec la commande ordinaire `AnswerQuestionCommand`.
 - La revanche n'est pas ici : c'est un défi nominatif (matchmaking).
@@ -53,7 +57,7 @@ Service de référence du [standard](../../docs/backend/standard-service.md) (AD
 - `CancelGameCommand` : annulation sans vainqueur (motif `PLAYER_CANCELLED`, `GAME_EXPIRED`,
   `GAME_STALLED`, `ACCOUNT_DELETED`). Sans effet sur une partie terminée.
 - Filet `GAME_EXPIRED` (24 h) : partie non démarrée → annulée ; en cours → close au score.
-- Filet `GameStallSweeper` (tâche récurrente db-scheduler, 1 min, une exécution dans le cluster) :
+- Filet `GameStallService` (tâche récurrente db-scheduler de `SweepTaskConfiguration`, 1 min, une exécution dans le cluster) :
   partie en cours sans échéance de manche depuis 2 min (deadline en mémoire perdue avec son pod) →
   `CancelGameCommand` motif `GAME_STALLED`.
 - `GameEndedEvent` porte les faits utiles à la progression : réponses correctes et rapides,

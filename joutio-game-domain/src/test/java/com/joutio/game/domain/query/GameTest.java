@@ -4,7 +4,12 @@ import com.joutio.game.domain.identifier.ParticipantIdentifier;
 import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.model.Choice;
 import com.joutio.game.domain.model.GameStatus;
+import com.joutio.game.domain.model.GameQuestions;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
+import com.joutio.game.domain.model.QuestionAnswers;
+import com.joutio.game.domain.model.QuestionContents;
+import com.joutio.game.domain.model.QuestionText;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.QuestionSnapshot;
 import com.joutio.game.domain.model.QuestionContent;
@@ -33,6 +38,8 @@ class GameTest {
     private static final Instant T0 = Instant.parse("2026-12-03T10:00:00Z");
     private static final GameIdentifier GAME = new GameIdentifier("game-1");
     private static final PlayerIdentifier P1 = new PlayerIdentifier("p1");
+    private static final PlayerName ALPHA = new PlayerName("Alpha");
+    private static final PlayerName BRAVO = new PlayerName("Bravo");
     private static final PlayerIdentifier P2 = new PlayerIdentifier("p2");
 
     @Test
@@ -43,7 +50,7 @@ class GameTest {
         assertEquals(GameStatus.IN_PROGRESS, game.status());
         assertEquals(Rules.TOTAL_ROUNDS, game.rounds().size());
         assertTrue(game.rounds().stream().allMatch(round -> round.status() == RoundStatus.CREATED));
-        assertEquals("Question 0", game.rounds().getFirst().translations().get(Language.FR).text());
+        assertEquals("Question 0", game.rounds().getFirst().translations().in(Language.FR).text().value());
         assertEquals(1200, game.participant(ParticipantIdentifier.PLAYER_1).progress().rating());
         assertEquals(Choice.B, game.rounds().getFirst().correctAnswer());
     }
@@ -81,7 +88,7 @@ class GameTest {
     void endsWithTheForfeit() {
         Game game = created()
                 .apply(new GameEvent.GameForfeitedEvent(GAME, P2, T0.plusSeconds(30)), 1)
-                .apply(new GameEvent.GameEndedEvent(GAME, P1, P1, "Alpha", P2, "Bravo", new TopicIdentifier("topic-1"), 40, 10,
+                .apply(new GameEvent.GameEndedEvent(GAME, P1, P1, ALPHA, P2, BRAVO, new TopicIdentifier("topic-1"), 40, 10,
                         2, 1, 1, 0, 0, 0, T0.plusSeconds(30)), 2);
 
         assertEquals(GameStatus.FINISHED, game.status());
@@ -99,7 +106,7 @@ class GameTest {
     }
 
     private static Game created() {
-        return Game.created(new GameEvent.GameCreatedEvent(GAME, new TopicIdentifier("topic-1"), P1, "Alpha", P2, "Bravo",
+        return Game.created(new GameEvent.GameCreatedEvent(GAME, new TopicIdentifier("topic-1"), P1, ALPHA, P2, BRAVO,
                 PlayerType.HUMAN, questions(), null, new PlayerProgressSnapshot(1200),
                 new PlayerProgressSnapshot(1100), T0), 0);
     }
@@ -109,13 +116,18 @@ class GameTest {
                 PlayerType.HUMAN, choice, choice == Choice.B, T0.plusSeconds(8), points, 3_000);
     }
 
-    private static List<QuestionSnapshot> questions() {
-        return IntStream.range(0, Rules.TOTAL_ROUNDS)
-                .mapToObj(index -> new QuestionSnapshot(new QuestionIdentifier("question-" + index),
-                        Map.of(Language.FR, new QuestionContent("Question " + index,
-                                Map.of(Choice.A, "A", Choice.B, "B",
-                                        Choice.C, "C", Choice.D, "D"), null)),
-                        null, null, Choice.B))
+    private static GameQuestions questions() {
+        QuestionAnswers answers = new QuestionAnswers(Map.of(Choice.A, "A", Choice.B, "B", Choice.C, "C", Choice.D, "D"));
+        List<QuestionSnapshot> questions = IntStream.range(0, Rules.TOTAL_ROUNDS)
+                .mapToObj(index -> new QuestionSnapshot(
+                        new QuestionIdentifier("question-" + index),
+                        new QuestionContents(Map.of(
+                                Language.FR,
+                                new QuestionContent(new QuestionText("Question " + index), answers, null))),
+                        null,
+                        null,
+                        Choice.B))
                 .toList();
+        return new GameQuestions(questions);
     }
 }

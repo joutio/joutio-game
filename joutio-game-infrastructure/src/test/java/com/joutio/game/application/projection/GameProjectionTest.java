@@ -1,5 +1,8 @@
 package com.joutio.game.application.projection;
 
+import com.joutio.game.domain.model.Choice;
+import com.joutio.game.GameFixtures;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
@@ -38,8 +41,8 @@ class GameProjectionTest {
 
     @Test
     void createsTheGameAtTheCreationSequence() {
-        projection.on(new GameEvent.GameCreatedEvent(new GameIdentifier("game-1"), new TopicIdentifier("topic-1"), new PlayerIdentifier("p1"), "Alpha", new PlayerIdentifier("p2"), "Bravo",
-                PlayerType.HUMAN, List.of(), null, null, null, AT), 0, AT);
+        projection.on(new GameEvent.GameCreatedEvent(new GameIdentifier("game-1"), new TopicIdentifier("topic-1"), new PlayerIdentifier("p1"), new PlayerName("Alpha"),
+                new PlayerIdentifier("p2"), new PlayerName("Bravo"), PlayerType.HUMAN, GameFixtures.questions(Choice.A), null, null, null, AT), 0, AT);
 
         ArgumentCaptor<Game> saved = ArgumentCaptor.forClass(Game.class);
         verify(games).save(saved.capture());

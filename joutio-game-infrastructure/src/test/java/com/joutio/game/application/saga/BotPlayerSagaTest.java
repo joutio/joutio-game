@@ -1,17 +1,17 @@
 package com.joutio.game.application.saga;
 
+import com.joutio.game.GameFixtures;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
-import com.joutio.game.domain.identifier.QuestionIdentifier;
 import com.joutio.game.domain.identifier.RoundIdentifier;
 import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.model.BotDifficulty;
 import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.model.Choice;
 import com.joutio.game.domain.model.PlayerType;
-import com.joutio.game.domain.model.QuestionSnapshot;
 import com.joutio.game.domain.model.Rules;
 import org.axonframework.commandhandling.CommandMessage;
 import org.axonframework.test.saga.SagaTestFixture;
@@ -21,8 +21,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.IntStream;
 
 class BotPlayerSagaTest {
 
@@ -76,12 +74,9 @@ class BotPlayerSagaTest {
     }
 
     private GameEvent.GameCreatedEvent created(PlayerType opponent) {
-        List<QuestionSnapshot> questions = IntStream.range(0, Rules.TOTAL_ROUNDS)
-                .mapToObj(index -> new QuestionSnapshot(new QuestionIdentifier("question-" + index), Map.of(), null, null,
-                        Choice.B))
-                .toList();
-        return new GameEvent.GameCreatedEvent(GAME_ID, new TopicIdentifier("topic-1"), HUMAN, "Alpha", BOT, "Bot",
-                opponent, questions, BotDifficulty.HARD, null, null, fixture.currentTime());
+        return new GameEvent.GameCreatedEvent(GAME_ID, new TopicIdentifier("topic-1"), HUMAN, new PlayerName("Alpha"),
+                BOT, new PlayerName("Bot"), opponent, GameFixtures.questions(Choice.B), BotDifficulty.HARD, null, null,
+                fixture.currentTime());
     }
 
     private static GameEvent.QuestionRevealedEvent revealed(Instant revealedAt) {

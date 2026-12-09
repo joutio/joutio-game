@@ -4,9 +4,6 @@ import com.joutio.game.domain.query.Game;
 import com.joutio.microservice.core.domain.exception.ProblemCategory;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
-import com.joutio.game.domain.identifier.ParticipantIdentifier;
-import com.joutio.game.domain.identifier.TopicIdentifier;
-import com.joutio.game.domain.model.Rules;
 
 import java.util.Map;
 
@@ -14,56 +11,6 @@ import java.util.Map;
 public interface GameProblems {
 
     // ── Création ──
-
-    class MissingTopicProblem extends GameProblem {
-        public MissingTopicProblem(GameIdentifier gameId) {
-            super(gameId, "urn:joutio:game:missingTopic",
-                    ProblemCategory.BUSINESS_INVALID_COMMAND,
-                    "Topic required",
-                    "A topic is required to create game " + gameId, null);
-        }
-    }
-
-    class MissingParticipantProblem extends GameProblem {
-        public MissingParticipantProblem(GameIdentifier gameId, ParticipantIdentifier participantId) {
-            super(gameId, "urn:joutio:game:missingParticipant",
-                    ProblemCategory.BUSINESS_INVALID_COMMAND,
-                    "Participant required",
-                    participantId.name() + " is required to create game " + gameId,
-                    Map.of("participantId", participantId.name()));
-        }
-    }
-
-    class MissingPlayerIdProblem extends GameProblem {
-        public MissingPlayerIdProblem(GameIdentifier gameId) {
-            super(gameId, "urn:joutio:game:missingPlayerId",
-                    ProblemCategory.BUSINESS_INVALID_COMMAND,
-                    "Player ID required",
-                    "A player ID is required to perform this action on game " + gameId, null);
-        }
-    }
-
-
-    class MissingTimestampProblem extends GameProblem {
-        public MissingTimestampProblem(GameIdentifier gameId) {
-            super(gameId, "urn:joutio:game:missingTimestamp",
-                    ProblemCategory.BUSINESS_INVALID_COMMAND,
-                    "Timestamp required",
-                    "A timestamp is required to answer a question in game " + gameId, null);
-        }
-    }
-
-    class NotEnoughQuestionsProblem extends GameProblem {
-        public NotEnoughQuestionsProblem(GameIdentifier gameId, TopicIdentifier topicId, int available) {
-            super(gameId, "urn:joutio:game:notEnoughQuestions",
-                    ProblemCategory.BUSINESS_INVALID_COMMAND,
-                    "Not enough questions",
-                    "Topic " + topicId + " has " + available + " prepared questions, "
-                            + Rules.TOTAL_ROUNDS + " required to create game " + gameId,
-                    Map.of("topicId", String.valueOf(topicId), "available", available,
-                            "required", Rules.TOTAL_ROUNDS));
-        }
-    }
 
     // ── Lookup ──
 

@@ -6,7 +6,6 @@ import org.jmolecules.event.types.DomainEvent;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
  * Événements du domaine Game.
@@ -22,11 +21,11 @@ public sealed interface GameEvent extends DomainEvent {
             GameIdentifier gameId,
             TopicIdentifier topicId,
             PlayerIdentifier player1Id,
-            String player1Name,
+            PlayerName player1Name,
             PlayerIdentifier player2Id,
-            @Nullable String player2Name,
+            @Nullable PlayerName player2Name,
             PlayerType player2Type,
-            List<QuestionSnapshot> questions,
+            GameQuestions questions,
             @Nullable BotDifficulty botDifficulty,
             @Nullable PlayerProgressSnapshot player1Progress,
             @Nullable PlayerProgressSnapshot player2Progress,
@@ -115,9 +114,9 @@ public sealed interface GameEvent extends DomainEvent {
             GameIdentifier gameId,
             @Nullable PlayerIdentifier winnerId,
             PlayerIdentifier player1Id,
-            String player1Name,
+            PlayerName player1Name,
             PlayerIdentifier player2Id,
-            @Nullable String player2Name,
+            @Nullable PlayerName player2Name,
             TopicIdentifier topicId,
             int player1FinalScore,
             int player2FinalScore,

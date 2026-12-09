@@ -1,5 +1,12 @@
 package com.joutio.game.infrastructure.out.persistence.mapper;
 
+import com.joutio.game.domain.model.QuestionText;
+import com.joutio.game.domain.model.QuestionDifficulty;
+import com.joutio.game.domain.model.QuestionContents;
+import com.joutio.game.domain.model.QuestionAnswers;
+import com.joutio.game.domain.model.MediaUrl;
+import com.joutio.game.domain.model.ImageAlt;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.ParticipantIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
@@ -72,10 +79,12 @@ class GameJpaEntityMapperTest {
                 .round(RoundIdentifier.ROUND_1)
                 .questionId(new QuestionIdentifier("q-1"))
                 .correctAnswer(Choice.A)
-                .translations(Map.of(Language.FR, new QuestionContent("Capitale de la France ?",
-                        Map.of(Choice.A, "Paris", Choice.B, "Lyon"), "Une photo de Paris")))
-                .imageUrl("https://img.example/paris.jpg")
-                .difficulty("HARD")
+                .translations(new QuestionContents(Map.of(Language.FR, new QuestionContent(
+                        new QuestionText("Capitale de la France ?"),
+                        new QuestionAnswers(Map.of(Choice.A, "Paris", Choice.B, "Lyon", Choice.C, "Lille", Choice.D, "Nice")),
+                        new ImageAlt("Une photo de Paris")))))
+                .imageUrl(new MediaUrl("https://img.example/paris.jpg"))
+                .difficulty(QuestionDifficulty.HARD)
                 .status(RoundStatus.CLOSED)
                 .answers(List.of(
                         new RoundAnswer(ParticipantIdentifier.PLAYER_1, Choice.A, 18, 2_000),
@@ -93,9 +102,9 @@ class GameJpaEntityMapperTest {
                 .version(9)
                 .topicId(new TopicIdentifier("topic-1"))
                 .participants(List.of(
-                        new GameParticipant(ParticipantIdentifier.PLAYER_1, ALICE, "Alice", PlayerType.HUMAN,
+                        new GameParticipant(ParticipantIdentifier.PLAYER_1, ALICE, new PlayerName("Alice"), PlayerType.HUMAN,
                                 new PlayerProgressSnapshot(1210), 18),
-                        new GameParticipant(ParticipantIdentifier.PLAYER_2, BOB, "Bob", PlayerType.HUMAN,
+                        new GameParticipant(ParticipantIdentifier.PLAYER_2, BOB, new PlayerName("Bob"), PlayerType.HUMAN,
                                 null, 0)))
                 .status(GameStatus.FINISHED)
                 .winnerId(ALICE)

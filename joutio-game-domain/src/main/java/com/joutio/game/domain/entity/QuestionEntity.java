@@ -22,7 +22,7 @@ public class QuestionEntity implements Entity<GameAggregate, QuestionIdentifier>
     public QuestionEntity(QuestionSnapshot question) {
         this.id = question.questionId();
         this.correctAnswer = question.correctAnswer();
-        this.illustrated = question.imageUrl() != null && !question.imageUrl().isBlank();
+        this.illustrated = question.illustrated();
     }
 
     public boolean isCorrect(Choice choice) {

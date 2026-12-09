@@ -7,8 +7,15 @@ import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.QuestionIdentifier;
 import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.game.domain.model.ImageAlt;
+import com.joutio.game.domain.model.MediaUrl;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
+import com.joutio.game.domain.model.QuestionAnswers;
 import com.joutio.game.domain.model.QuestionContent;
+import com.joutio.game.domain.model.QuestionContents;
+import com.joutio.game.domain.model.QuestionDifficulty;
+import com.joutio.game.domain.model.QuestionText;
 import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.query.GameParticipant;
 import com.joutio.game.domain.query.GameRound;
@@ -16,11 +23,13 @@ import com.joutio.game.domain.query.RoundAnswer;
 import com.joutio.game.infrastructure.out.persistence.entity.GameJpaEntity;
 import com.joutio.game.infrastructure.out.persistence.entity.GameParticipantJpaEntity;
 import com.joutio.game.infrastructure.out.persistence.entity.GameRoundJpaEntity;
+import com.joutio.game.infrastructure.out.persistence.entity.QuestionContentJson;
 import com.joutio.game.infrastructure.out.persistence.entity.RoundAnswerJpaEntity;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +39,7 @@ import java.util.stream.Stream;
 public final class GameJpaEntityMapper {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final TypeReference<Map<Language, QuestionContent>> TRANSLATIONS = new TypeReference<>() {};
+    private static final TypeReference<Map<Language, QuestionContentJson>> TRANSLATIONS = new TypeReference<>() {};
 
     private GameJpaEntityMapper() {
     }
@@ -73,7 +82,7 @@ public final class GameJpaEntityMapper {
         return new GameParticipant(
                 entity.getParticipantId(),
                 new PlayerIdentifier(entity.getPlayerId()),
-                entity.getPlayerName(),
+                new PlayerName(entity.getPlayerName()),
                 entity.getPlayerType(),
                 progress,
                 entity.getScore()
@@ -81,6 +90,14 @@ public final class GameJpaEntityMapper {
     }
 
     private static GameRound toDomain(GameRoundJpaEntity entity) {
+        MediaUrl imageUrl = null;
+        if (entity.getImageUrl() != null) {
+            imageUrl = new MediaUrl(entity.getImageUrl());
+        }
+        QuestionDifficulty difficulty = null;
+        if (entity.getDifficulty() != null) {
+            difficulty = QuestionDifficulty.valueOf(entity.getDifficulty());
+        }
         List<RoundAnswer> answers = new ArrayList<>();
         for (RoundAnswerJpaEntity answer : entity.getAnswers()) {
             answers.add(new RoundAnswer(answer.getParticipantId(), answer.getChoice(), answer.getPoints(),
@@ -92,8 +109,8 @@ public final class GameJpaEntityMapper {
                 .questionId(new QuestionIdentifier(entity.getQuestionId()))
                 .correctAnswer(entity.getCorrectAnswer())
                 .translations(readTranslations(entity.getTranslationsJson()))
-                .imageUrl(entity.getImageUrl())
-                .difficulty(entity.getDifficulty())
+                .imageUrl(imageUrl)
+                .difficulty(difficulty)
                 .status(entity.getStatus())
                 .answers(List.copyOf(answers))
                 .shownAt(entity.getShownAt())
@@ -139,7 +156,7 @@ public final class GameJpaEntityMapper {
         entity.setGame(parent);
         entity.setParticipantId(participant.participantId());
         entity.setPlayerId(participant.playerId().value());
-        entity.setPlayerName(participant.name());
+        entity.setPlayerName(participant.name().value());
         entity.setPlayerType(participant.type());
         if (participant.progress() != null) {
             entity.setRating(participant.progress().rating());
@@ -162,8 +179,12 @@ public final class GameJpaEntityMapper {
         entity.setQuestionId(round.questionId().value());
         entity.setCorrectAnswer(round.correctAnswer());
         entity.setTranslationsJson(writeTranslations(round.translations()));
-        entity.setImageUrl(round.imageUrl());
-        entity.setDifficulty(round.difficulty());
+        if (round.imageUrl() != null) {
+            entity.setImageUrl(round.imageUrl().value());
+        }
+        if (round.difficulty() != null) {
+            entity.setDifficulty(round.difficulty().name());
+        }
         entity.setStatus(round.status());
         entity.setShownAt(round.shownAt());
         entity.setRevealAt(round.revealAt());
@@ -211,19 +232,45 @@ public final class GameJpaEntityMapper {
         return new PlayerIdentifier(value);
     }
 
-    private static String writeTranslations(Map<Language, QuestionContent> translations) {
+    private static String writeTranslations(QuestionContents translations) {
+        Map<Language, QuestionContentJson> stored = new EnumMap<>(Language.class);
+        for (Map.Entry<Language, QuestionContent> translation : translations.values().entrySet()) {
+            QuestionContent content = translation.getValue();
+            String imageAlt = null;
+            if (content.imageAlt() != null) {
+                imageAlt = content.imageAlt().value();
+            }
+            stored.put(translation.getKey(), new QuestionContentJson(
+                    content.text().value(),
+                    content.answers().values(),
+                    imageAlt));
+        }
         try {
-            return JSON.writeValueAsString(translations);
+            return JSON.writeValueAsString(stored);
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("Impossible de sérialiser les contenus de la manche", error);
         }
     }
 
-    private static Map<Language, QuestionContent> readTranslations(String json) {
+    private static QuestionContents readTranslations(String json) {
+        Map<Language, QuestionContentJson> stored;
         try {
-            return JSON.readValue(json, TRANSLATIONS);
+            stored = JSON.readValue(json, TRANSLATIONS);
         } catch (JsonProcessingException error) {
             throw new IllegalStateException("Impossible de désérialiser les contenus de la manche", error);
         }
+        Map<Language, QuestionContent> translations = new EnumMap<>(Language.class);
+        for (Map.Entry<Language, QuestionContentJson> translation : stored.entrySet()) {
+            QuestionContentJson content = translation.getValue();
+            ImageAlt imageAlt = null;
+            if (content.imageAlt() != null) {
+                imageAlt = new ImageAlt(content.imageAlt());
+            }
+            translations.put(translation.getKey(), new QuestionContent(
+                    new QuestionText(content.text()),
+                    new QuestionAnswers(content.answers()),
+                    imageAlt));
+        }
+        return new QuestionContents(translations);
     }
 }

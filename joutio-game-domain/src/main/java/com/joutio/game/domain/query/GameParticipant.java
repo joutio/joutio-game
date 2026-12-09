@@ -3,6 +3,7 @@ package com.joutio.game.domain.query;
 import org.jmolecules.architecture.cqrs.QueryModel;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.ParticipantIdentifier;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
 import com.joutio.game.domain.model.PlayerType;
 import org.jspecify.annotations.Nullable;
@@ -17,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 public record GameParticipant(
         ParticipantIdentifier participantId,
         PlayerIdentifier playerId,
-        String name,
+        PlayerName name,
         PlayerType type,
         @Nullable PlayerProgressSnapshot progress,
         int score

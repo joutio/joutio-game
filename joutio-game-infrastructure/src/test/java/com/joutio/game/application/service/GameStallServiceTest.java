@@ -1,4 +1,4 @@
-package com.joutio.game.infrastructure.in.scheduler;
+package com.joutio.game.application.service;
 
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.command.GameCommand;
@@ -17,18 +17,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class GameStallSweeperTest {
+class GameStallServiceTest {
 
     private final GameRepositoryPort repository = mock(GameRepositoryPort.class);
     private final CommandGateway commandGateway = mock(CommandGateway.class);
-    private final GameStallSweeper sweeper = new GameStallSweeper(repository, commandGateway);
+    private final GameStallService service = new GameStallService(repository, commandGateway);
 
     @Test
     void sweepCancelsStalledGames() {
         when(repository.findStalledGames(any(Instant.class))).thenReturn(List.of(new GameIdentifier("game-1")));
         when(commandGateway.send(any())).thenReturn(CompletableFuture.completedFuture(null));
 
-        sweeper.sweep();
+        service.cancelStalledGames();
 
         verify(commandGateway).send(new GameCommand.CancelGameCommand(new GameIdentifier("game-1"), CancelReason.GAME_STALLED));
     }
@@ -37,7 +37,7 @@ class GameStallSweeperTest {
     void sweepIsNoOpWithoutStalledGames() {
         when(repository.findStalledGames(any(Instant.class))).thenReturn(List.of());
 
-        sweeper.sweep();
+        service.cancelStalledGames();
 
         verifyNoInteractions(commandGateway);
     }

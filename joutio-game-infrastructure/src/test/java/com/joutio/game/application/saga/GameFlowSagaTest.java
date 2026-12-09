@@ -1,5 +1,8 @@
 package com.joutio.game.application.saga;
 
+import com.joutio.game.domain.model.Choice;
+import com.joutio.game.GameFixtures;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.TopicIdentifier;
@@ -13,7 +16,6 @@ import org.axonframework.test.saga.SagaTestFixture;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
  * Test in-memory de l'orchestration {@link GameFlowSaga} via {@link SagaTestFixture}. La partie
@@ -67,11 +69,11 @@ class GameFlowSagaTest {
                 GAME_ID,
                 new TopicIdentifier("topic-1"),
                 PLAYER_1,
-                "Alpha",
+                new PlayerName("Alpha"),
                 PLAYER_2,
-                "Bravo",
+                new PlayerName("Bravo"),
                 player2Type,
-                List.of(),
+                GameFixtures.questions(Choice.A),
                 player2Type == PlayerType.BOT ? BotDifficulty.NORMAL : null,
                 null,
                 null,

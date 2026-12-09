@@ -70,9 +70,8 @@ public record Game(
         );
 
         List<GameRound> rounds = new ArrayList<>();
-        List<QuestionSnapshot> questions = event.questions();
-        for (int index = 0; index < questions.size(); index++) {
-            rounds.add(round(RoundIdentifier.values()[index], questions.get(index)));
+        for (RoundIdentifier round : RoundIdentifier.values()) {
+            rounds.add(round(round, event.questions().of(round)));
         }
 
         return Game.builder()

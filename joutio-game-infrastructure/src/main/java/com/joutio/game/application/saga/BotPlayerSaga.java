@@ -8,7 +8,6 @@ import com.joutio.game.domain.identifier.RoundIdentifier;
 import com.joutio.game.domain.model.BotDifficulty;
 import com.joutio.game.domain.model.Choice;
 import com.joutio.game.domain.model.PlayerType;
-import com.joutio.game.domain.model.QuestionSnapshot;
 import lombok.Getter;
 import lombok.Setter;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -23,7 +22,6 @@ import org.axonframework.spring.stereotype.Saga;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -79,9 +77,8 @@ public class BotPlayerSaga {
         this.gameId = event.gameId();
         this.botId = event.player2Id();
         this.difficulty = BotDifficulty.fromOrDefault(event.botDifficulty());
-        List<QuestionSnapshot> questions = event.questions();
-        for (int index = 0; index < questions.size(); index++) {
-            correctAnswers.put(RoundIdentifier.values()[index], questions.get(index).correctAnswer());
+        for (RoundIdentifier round : RoundIdentifier.values()) {
+            correctAnswers.put(round, event.questions().of(round).correctAnswer());
         }
     }
 

@@ -10,7 +10,6 @@ import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.model.GameStatus;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.model.PlayerType;
-import com.joutio.game.domain.model.QuestionSnapshot;
 import com.joutio.game.domain.model.RoundStatus;
 import com.joutio.game.domain.identifier.RoundIdentifier;
 import com.joutio.game.domain.model.Rules;
@@ -21,12 +20,12 @@ import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.spring.stereotype.Aggregate;
 import org.jmolecules.ddd.types.AggregateRoot;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.axonframework.modelling.command.AggregateLifecycle.apply;
 
@@ -48,8 +47,8 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     private TopicIdentifier topicId;
     private GameStatus status;
     private RoundIdentifier currentRound;
-    private final Map<ParticipantIdentifier, ParticipantEntity> participants = new EnumMap<>(ParticipantIdentifier.class);
-    private final Map<RoundIdentifier, RoundEntity> rounds = new EnumMap<>(RoundIdentifier.class);
+    private final List<ParticipantEntity> participants = new ArrayList<>();
+    private final List<RoundEntity> rounds = new ArrayList<>();
 
     protected GameAggregate() {
     }
@@ -64,11 +63,6 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     /** Crée la partie et la démarre : la salle a garanti la présence des deux joueurs. */
     @CommandHandler
     public GameAggregate(GameCommand.CreateGameCommand command) {
-        requireTopic(command.gameId(), command.topicId());
-        requireParticipant(command.gameId(), ParticipantIdentifier.PLAYER_1, command.player1Id());
-        requireParticipant(command.gameId(), ParticipantIdentifier.PLAYER_2, command.player2Id());
-        requireQuestions(command.gameId(), command.topicId(), command.questions());
-
         Instant createdAt = Instant.now();
         Instant firstRoundAt = createdAt.plusMillis(Rules.MATCH_INTRO_MS);
 
@@ -95,7 +89,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         requireInProgress();
         ParticipantEntity forfeiter = requireParticipant(command.playerId());
 
-        ParticipantEntity winner = participants.get(forfeiter.getId().opponent());
+        ParticipantEntity winner = participant(forfeiter.getId().opponent());
         Instant forfeitedAt = Instant.now();
 
         apply(new GameEvent.GameForfeitedEvent(gameId, forfeiter.getPlayerId(), forfeitedAt));
@@ -126,7 +120,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     @CommandHandler
     public void handle(GameCommand.StartRoundCommand command) {
         requireInProgress();
-        RoundEntity round = rounds.get(currentRound);
+        RoundEntity round = round(currentRound);
         requireStartable(round);
 
         Instant shownAt = Instant.now();
@@ -139,7 +133,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     @CommandHandler
     public void handle(GameCommand.RevealQuestionCommand command) {
         requireInProgress();
-        RoundEntity round = rounds.get(currentRound);
+        RoundEntity round = round(currentRound);
         requireRevealable(round);
 
         Instant revealedAt = Instant.now();
@@ -154,8 +148,6 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
      */
     @CommandHandler
     public void handle(GameCommand.AnswerQuestionCommand command) {
-        requirePlayerId(command.playerId());
-        requireTimestamp(command.timestamp());
         requireInProgress();
         ParticipantEntity participant = requireParticipant(command.playerId());
         RoundEntity round = requireCurrentRound(command.round());
@@ -180,7 +172,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         RoundEntity round = requireCurrentRound(command.round());
         requireAnswerable(round);
 
-        for (ParticipantEntity participant : participants.values()) {
+        for (ParticipantEntity participant : participants) {
             if (round.hasAnswered(participant.getId())) {
                 continue;
             }
@@ -192,7 +184,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     @CommandHandler
     public void handle(GameCommand.CloseRoundCommand command) {
         requireInProgress();
-        RoundEntity round = rounds.get(currentRound);
+        RoundEntity round = round(currentRound);
         requireAnswerable(round);
 
         RoundIdentifier nextRound = currentRound.next();
@@ -220,13 +212,18 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         topicId = event.topicId();
         status = GameStatus.IN_PROGRESS;
         currentRound = RoundIdentifier.ROUND_1;
-        participants.put(ParticipantIdentifier.PLAYER_1,
-                new ParticipantEntity(ParticipantIdentifier.PLAYER_1, event.player1Id(), event.player1Name(), PlayerType.HUMAN));
-        participants.put(ParticipantIdentifier.PLAYER_2,
-                new ParticipantEntity(ParticipantIdentifier.PLAYER_2, event.player2Id(), event.player2Name(), event.player2Type()));
-        List<QuestionSnapshot> questions = event.questions();
-        for (RoundIdentifier type : RoundIdentifier.values()) {
-            rounds.put(type, new RoundEntity(type, new QuestionEntity(questions.get(type.ordinal()))));
+        participants.add(new ParticipantEntity(
+                ParticipantIdentifier.PLAYER_1,
+                event.player1Id(),
+                event.player1Name(),
+                PlayerType.HUMAN));
+        participants.add(new ParticipantEntity(
+                ParticipantIdentifier.PLAYER_2,
+                event.player2Id(),
+                event.player2Name(),
+                event.player2Type()));
+        for (RoundIdentifier round : RoundIdentifier.values()) {
+            rounds.add(new RoundEntity(round, new QuestionEntity(event.questions().of(round))));
         }
     }
 
@@ -237,17 +234,17 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     @EventSourcingHandler
     void on(GameEvent.RoundStartedEvent event) {
-        rounds.get(event.round()).show();
+        round(event.round()).show();
     }
 
     @EventSourcingHandler
     void on(GameEvent.QuestionRevealedEvent event) {
-        rounds.get(event.round()).reveal(event.revealedAt(), event.answerDeadlineAt());
+        round(event.round()).reveal(event.revealedAt(), event.answerDeadlineAt());
     }
 
     @EventSourcingHandler
     void on(GameEvent.QuestionAnsweredEvent event) {
-        RoundEntity round = rounds.get(event.round());
+        RoundEntity round = round(event.round());
         ParticipantEntity participant = requireParticipant(event.playerId());
         round.answeredBy(participant.getId());
         participant.record(event.pointsEarned(), event.correct(), event.timeMs(), round.getQuestion().isIllustrated());
@@ -255,7 +252,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     @EventSourcingHandler
     void on(GameEvent.RoundClosedEvent event) {
-        rounds.get(event.closedRound()).close();
+        round(event.closedRound()).close();
         currentRound = event.nextRound();
     }
 
@@ -271,38 +268,6 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     // ── Invariants ──
 
-    private static void requireTopic(GameIdentifier gameId, TopicIdentifier topicId) {
-        if (topicId == null) {
-            throw new GameProblems.MissingTopicProblem(gameId);
-        }
-    }
-
-    private static void requireParticipant(GameIdentifier gameId, ParticipantIdentifier participantId,
-                                           PlayerIdentifier playerId) {
-        if (playerId == null) {
-            throw new GameProblems.MissingParticipantProblem(gameId, participantId);
-        }
-    }
-
-    private static void requireQuestions(GameIdentifier gameId, TopicIdentifier topicId, List<QuestionSnapshot> questions) {
-        int available = questions == null ? 0 : questions.size();
-        if (available < Rules.TOTAL_ROUNDS) {
-            throw new GameProblems.NotEnoughQuestionsProblem(gameId, topicId, available);
-        }
-    }
-
-    private void requirePlayerId(PlayerIdentifier playerId) {
-        if (playerId == null) {
-            throw new GameProblems.MissingPlayerIdProblem(gameId);
-        }
-    }
-
-    private void requireTimestamp(Instant timestamp) {
-        if (timestamp == null) {
-            throw new GameProblems.MissingTimestampProblem(gameId);
-        }
-    }
-
     private void requireInProgress() {
         if (status != GameStatus.IN_PROGRESS) {
             throw new GameProblems.GameNotInProgressProblem(gameId, String.valueOf(status));
@@ -310,17 +275,19 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     }
 
     private ParticipantEntity requireParticipant(PlayerIdentifier playerId) {
-        return participants.values().stream()
-                .filter(participant -> participant.is(playerId))
-                .findFirst()
-                .orElseThrow(() -> new GameProblems.ParticipantNotInGameProblem(gameId, playerId));
+        for (ParticipantEntity participant : participants) {
+            if (participant.is(playerId)) {
+                return participant;
+            }
+        }
+        throw new GameProblems.ParticipantNotInGameProblem(gameId, playerId);
     }
 
     private RoundEntity requireCurrentRound(RoundIdentifier round) {
         if (round != currentRound) {
             throw new GameProblems.RoundMismatchProblem(gameId, String.valueOf(round), String.valueOf(currentRound));
         }
-        return rounds.get(round);
+        return round(round);
     }
 
     private void requireStartable(RoundEntity round) {
@@ -342,7 +309,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     }
 
     /** Le temps retenu de la réponse, si elle tient dans le chrono et sa grâce. */
-    private long requireInTime(RoundEntity round, Instant receivedAt, Long clientElapsedMs) {
+    private long requireInTime(RoundEntity round, Instant receivedAt, @Nullable Long clientElapsedMs) {
         long serverElapsedMs = Duration.between(round.getRevealedAt(), receivedAt).toMillis();
         long retainedMs = Rules.retainedAnswerMs(clientElapsedMs, serverElapsedMs);
         if (receivedAt.isAfter(round.getAnswerDeadlineAt().plusMillis(Rules.ANSWER_GRACE_MS))
@@ -354,22 +321,38 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     // ── Lectures de l'état ──
 
+    private ParticipantEntity participant(ParticipantIdentifier participantId) {
+        for (ParticipantEntity participant : participants) {
+            if (participant.getId() == participantId) {
+                return participant;
+            }
+        }
+        throw new IllegalStateException("No participant " + participantId + " in game " + gameId);
+    }
+
+    private RoundEntity round(RoundIdentifier roundId) {
+        return rounds.get(roundId.ordinal());
+    }
+
     private boolean isOver() {
         return status == GameStatus.FINISHED || status == GameStatus.CANCELED;
     }
 
-    private PlayerIdentifier winnerByScore() {
-        ParticipantEntity first = participants.get(ParticipantIdentifier.PLAYER_1);
-        ParticipantEntity second = participants.get(ParticipantIdentifier.PLAYER_2);
+    private @Nullable PlayerIdentifier winnerByScore() {
+        ParticipantEntity first = participant(ParticipantIdentifier.PLAYER_1);
+        ParticipantEntity second = participant(ParticipantIdentifier.PLAYER_2);
         if (first.getScore() == second.getScore()) {
             return null;
         }
-        return first.getScore() > second.getScore() ? first.getPlayerId() : second.getPlayerId();
+        if (first.getScore() > second.getScore()) {
+            return first.getPlayerId();
+        }
+        return second.getPlayerId();
     }
 
-    private GameEvent.GameEndedEvent ended(PlayerIdentifier winnerId, Instant endedAt) {
-        ParticipantEntity first = participants.get(ParticipantIdentifier.PLAYER_1);
-        ParticipantEntity second = participants.get(ParticipantIdentifier.PLAYER_2);
+    private GameEvent.GameEndedEvent ended(@Nullable PlayerIdentifier winnerId, Instant endedAt) {
+        ParticipantEntity first = participant(ParticipantIdentifier.PLAYER_1);
+        ParticipantEntity second = participant(ParticipantIdentifier.PLAYER_2);
         return new GameEvent.GameEndedEvent(
                 gameId,
                 winnerId,

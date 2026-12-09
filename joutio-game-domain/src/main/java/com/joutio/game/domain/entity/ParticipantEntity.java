@@ -2,6 +2,7 @@ package com.joutio.game.domain.entity;
 
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.ParticipantIdentifier;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.Rules;
 
@@ -18,14 +19,14 @@ public class ParticipantEntity implements Entity<GameAggregate, ParticipantIdent
 
     private final ParticipantIdentifier id;
     private final PlayerIdentifier playerId;
-    private final String playerName;
+    private final PlayerName playerName;
     private final PlayerType playerType;
     private int score;
     private int correctAnswers;
     private int fastAnswers;
     private int illustratedCorrectAnswers;
 
-    public ParticipantEntity(ParticipantIdentifier id, PlayerIdentifier playerId, String playerName, PlayerType playerType) {
+    public ParticipantEntity(ParticipantIdentifier id, PlayerIdentifier playerId, PlayerName playerName, PlayerType playerType) {
         this.id = id;
         this.playerId = playerId;
         this.playerName = playerName;

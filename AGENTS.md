@@ -67,8 +67,8 @@ Service de référence du [standard](../../docs/backend/standard-service.md) (AD
 ## Lectures fournies (`GameQuery`)
 
 Les lectures renvoient le record servi `Game` (`@QueryModel`, `domain/query`), tel que `GameProjection` le tient :
-chaque `GameEvent` s'y applique (`Game.apply(event, séquence)`, `version` = séquence), puis la projection émet
-l'événement en `EventEnvelope` aux abonnés de `GetGameQuery` de la même partie, au commit. `Game` liste ses
+chaque `GameEvent` s'y applique (`Game.apply(event, séquence)`, `version` = séquence), puis la projection pousse
+la partie entière aux abonnés de `GetGameQuery` de la même partie, au commit. `Game` liste ses
 participants (`GameParticipant`) et ses manches (`GameRound`, réponses `RoundAnswer` par participant).
 
 Persistance, une ligne par fait lu (`V4`) : `game_entry` (partie, `last_scheduled_at` pour le balayeur),
@@ -78,7 +78,7 @@ historique), `round_entry` (question figée à la création, contenus localisés
 
 | Requête | Usage |
 |---|---|
-| `GetGameQuery(gameId)` | **requête vivante** (`game` au catalogue du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis ses événements |
+| `GetGameQuery(gameId)` | **requête vivante** (`game` au catalogue du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis la partie à chaque changement |
 | `GetActiveGamesQuery(playerId)` | `List<Game>` des parties `IN_PROGRESS` du joueur, les plus récentes d'abord ; lue une fois |
 | `GetPlayerHistoryQuery(playerId, SearchRequest)` | historique en `SearchResponse<Game>` ; filtres `topicId`, `opponentId`, `opponentType`, `outcome` (vu du joueur) ; tris `createdAt` (défaut, décroissant), `score` |
 | `GetHeadToHeadQuery(playerId, againstId)` | bilan des duels terminés entre deux joueurs (`HeadToHead`) |

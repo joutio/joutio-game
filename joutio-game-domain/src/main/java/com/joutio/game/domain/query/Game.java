@@ -22,8 +22,8 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 /**
- * Une partie, servie aux joueurs ({@code GetGameQuery}) puis tenue à jour par ses {@link GameEvent} : la projection et
- * le client appliquent les mêmes événements ({@link #apply}). Modèle de lecture : il ne protège aucune règle, c'est
+ * Une partie, servie aux joueurs ({@code GetGameQuery}) et poussée entière à chaque changement :
+ * la projection y applique les {@link GameEvent} ({@link #apply}). Modèle de lecture : il ne protège aucune règle, c'est
  * {@code GameAggregate} qui décide.
  *
  * @param version      séquence du dernier événement appliqué

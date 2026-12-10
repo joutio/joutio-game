@@ -11,8 +11,7 @@ import java.util.Set;
 public interface GameQuery {
 
     /**
-     * La partie ({@link Game}), puis chacun de ses événements en {@code EventEnvelope<GameEvent>} versionné par sa
-     * séquence ({@code GameProjection}).
+     * La partie ({@link Game}), puis sa valeur à chaque changement.
      */
     record GetGameQuery(GameIdentifier gameId) implements GameQuery {
     }

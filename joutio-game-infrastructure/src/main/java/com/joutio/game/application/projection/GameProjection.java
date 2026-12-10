@@ -5,20 +5,17 @@ import com.joutio.game.domain.exception.GameProblems;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.query.GameQuery.GetGameQuery;
-import com.joutio.microservice.core.domain.model.event.EventEnvelope;
 import org.axonframework.config.ProcessingGroup;
 import org.axonframework.eventhandling.EventHandler;
 import org.axonframework.eventhandling.SequenceNumber;
-import org.axonframework.eventhandling.Timestamp;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 
 /**
  * Les parties servies : chaque {@link GameEvent} s'applique à la partie ({@link Game#apply}), qui est enregistrée,
- * puis l'événement est poussé aux abonnés de {@link GetGameQuery} au commit, versionné par sa séquence.
+ * puis la partie entière est poussée aux abonnés de {@link GetGameQuery} au commit.
  */
 @Component
 @ProcessingGroup("game-projection")
@@ -34,22 +31,20 @@ public class GameProjection {
 
     @EventHandler
     @Transactional
-    public void on(GameEvent.GameCreatedEvent event, @SequenceNumber long sequence, @Timestamp Instant at) {
-        games.save(Game.created(event, sequence));
-        emit(event, sequence, at);
+    public void on(GameEvent.GameCreatedEvent event, @SequenceNumber long sequence) {
+        save(Game.created(event, sequence));
     }
 
     @EventHandler
     @Transactional
-    public void on(GameEvent event, @SequenceNumber long sequence, @Timestamp Instant at) {
+    public void on(GameEvent event, @SequenceNumber long sequence) {
         Game game = games.findById(event.gameId())
                 .orElseThrow(() -> new GameProblems.GameNotFoundProblem(event.gameId()));
-        games.save(game.apply(event, sequence));
-        emit(event, sequence, at);
+        save(game.apply(event, sequence));
     }
 
-    private void emit(GameEvent event, long sequence, Instant at) {
-        EventEnvelope envelope = EventEnvelope.of(event.gameId().value(), sequence, at, event);
-        emitter.emit(GetGameQuery.class, query -> query.gameId().equals(event.gameId()), envelope);
+    private void save(Game game) {
+        games.save(game);
+        emitter.emit(GetGameQuery.class, query -> query.gameId().equals(game.gameId()), game);
     }
 }

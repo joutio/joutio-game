@@ -1,3 +1,9 @@
+## [0.3.1](https://github.com/joutio/joutio-game/compare/v0.3.0...v0.3.1) (2026-12-10)
+
+### Bug Fixes
+
+* **game:** forfeit the duel again when a player goes offline ([b35c989](https://github.com/joutio/joutio-game/commit/b35c9894a1dedae872cf11c345c23a8b26ec2445))
+
 ## [0.3.0](https://github.com/joutio/joutio-game/compare/v0.2.0...v0.3.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES

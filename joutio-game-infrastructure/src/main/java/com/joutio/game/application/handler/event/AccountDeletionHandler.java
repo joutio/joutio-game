@@ -29,7 +29,7 @@ public class AccountDeletionHandler {
 
     @EventHandler
     public void on(UserAccountDeletedEvent event) {
-        PlayerIdentifier playerId = new PlayerIdentifier(event.userId());
+        PlayerIdentifier playerId = new PlayerIdentifier(event.userId().value());
         for (Game game : games.findInProgressGames(playerId)) {
             commandGateway.send(new GameCommand.CancelGameCommand(game.gameId(), CancelReason.ACCOUNT_DELETED));
         }

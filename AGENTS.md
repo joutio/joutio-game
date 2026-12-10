@@ -53,7 +53,8 @@ Service de référence du [standard](../../docs/backend/standard-service.md) (AD
 
   La partie se termine par `EndGameCommand`.
 - Score et constantes dans `Rules` : 10/20 points, bonus de vitesse jusqu'à +10/+20.
-- `ForfeitGameCommand` : abandon, l'adversaire gagne.
+- `ForfeitGameCommand` : abandon, l'adversaire gagne. `GameForfeitHandler` l'envoie quand un joueur d'un duel humain
+  passe hors ligne (`PlayerWentOfflineEvent` de player), sauf événement de plus d'une minute (rejeu).
 - `CancelGameCommand` : annulation sans vainqueur (motif `PLAYER_CANCELLED`, `GAME_EXPIRED`,
   `GAME_STALLED`, `ACCOUNT_DELETED`). Sans effet sur une partie terminée.
 - Filet `GAME_EXPIRED` (24 h) : partie non démarrée → annulée ; en cours → close au score.

@@ -1,3 +1,13 @@
+## [0.4.0](https://github.com/joutio/joutio-game/compare/v0.3.1...v0.4.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **game:** live query updates carry the query record; the read-only event types are removed.
+
+### Features
+
+* **game:** emit the game value to its live query ([9b039de](https://github.com/joutio/joutio-game/commit/9b039de113f600c6646b3373f32a95e42ebe3b1b))
+
 ## [0.3.1](https://github.com/joutio/joutio-game/compare/v0.3.0...v0.3.1) (2026-12-10)
 
 ### Bug Fixes

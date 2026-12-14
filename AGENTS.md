@@ -103,10 +103,9 @@ mvn -pl joutio-game-infrastructure test
   `answerDeadlineAt`) appliquées par l'agrégat. Le tirage du bot vit dans l'état de `BotPlayerSaga`, déterministe au
   rejeu. Sous forte charge, si `ROUND_EXPIRED` passe avant `BOT_ANSWERS`, le bot reçoit une réponse vide.
 - 3 deadlines par manche : c'est le principal coût sous charge (`stress-test/INFRA.md`).
-- `game-flow-saga`, `game-projection` et `bot-player-saga` sont à 2 segments chacun (`application.yml`,
-  [axon](../../docs/backend/axon.md#segments-et-répliques)) pour tourner sur **1 à 2 réplicas** (HPA gitops) ; 4
-  segments sur `game-projection` saturaient le heap de 179 Mo en SerialGC dès 50 VU (GC thrash). Le nombre de segments
-  est posé à la création du token, un changement n'atteint une base existante qu'après split/reset du token store. Le
-  cache d'agrégats est propre au pod ; après un changement de topologie, un agrégat périmé échoue une fois puis Axon
-  l'évince. Les deadlines courtes restent en mémoire sur le pod qui les planifie : un scale-down tue les parties en
-  cours (le balayeur `GameStallService` les annule après 2 min), d'où la fenêtre de scale-down longue du HPA.
+- `game-flow-saga` et `game-projection` restent à 2 segments chacun (4 segments sur `game-projection` saturent le
+  heap de 179 Mo en SerialGC dès 50 VU : GC thrash ; essai HPA 1–2 et `bot-player-saga` à 2 segments rejeté en
+  campagne #15 : rééquilibrage ~5 min, `pi-node2` saturé, SLO dégradés) et sont segmentés (`application.yml`,
+  [axon](../../docs/backend/axon.md#segments-et-répliques)) : le nombre de segments est posé à la création du token,
+  un changement n'atteint une base existante qu'après split/reset du token store. Le cache d'agrégats est propre au
+  pod ; après un changement de topologie, un agrégat périmé échoue une fois puis Axon l'évince.

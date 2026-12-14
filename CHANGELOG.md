@@ -1,3 +1,9 @@
+## [0.6.2](https://github.com/joutio/joutio-game/compare/v0.6.1...v0.6.2) (2026-12-14)
+
+### Bug Fixes
+
+* **game:** use released player and identity domains ([a853485](https://github.com/joutio/joutio-game/commit/a853485ec6b2cb61803b41a622923ee6fae976e9))
+
 ## [0.6.1](https://github.com/joutio/joutio-game/compare/v0.6.0...v0.6.1) (2026-12-14)
 
 ### Bug Fixes

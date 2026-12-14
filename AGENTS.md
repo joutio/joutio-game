@@ -71,6 +71,8 @@ chaque `GameEvent` s'y applique (`Game.apply(event, séquence)`, `version` = sé
 la partie entière aux abonnés de `GetGameQuery` de la même partie, au commit. `Game` liste ses
 participants (`GameParticipant`) et ses manches (`GameRound`, réponses `RoundAnswer` par participant).
 
+Compteur `joutio_game_started_total{opponent}`.
+
 Persistance, une ligne par fait lu (`V4`) : `game_entry` (partie, `last_scheduled_at` pour le balayeur),
 `game_participant` (un joueur vu de son côté : adversaire, score, issue `GameOutcome` ; table `@Searchable` de son
 historique), `round_entry` (question figée à la création, contenus localisés, sans repli de langue),
@@ -101,6 +103,7 @@ mvn -pl joutio-game-infrastructure test
   `answerDeadlineAt`) appliquées par l'agrégat. Le tirage du bot vit dans l'état de `BotPlayerSaga`, déterministe au
   rejeu. Sous forte charge, si `ROUND_EXPIRED` passe avant `BOT_ANSWERS`, le bot reçoit une réponse vide.
 - 3 deadlines par manche : c'est le principal coût sous charge (`stress-test/INFRA.md`).
-- Deux répliques : `game-flow-saga` et `game-projection` sont segmentés (`application.yml`,
-  [axon](../../docs/backend/axon.md#segments-et-répliques)). Le cache d'agrégats est propre au pod ;
-  après un changement de topologie, un agrégat périmé échoue une fois puis Axon l'évince.
+- `game-flow-saga` (2 segments) et `game-projection` (4 segments) sont segmentés (`application.yml`,
+  [axon](../../docs/backend/axon.md#segments-et-répliques)) : le nombre de segments est posé à la création du token,
+  un changement n'atteint une base existante qu'après split/reset du token store. Le cache d'agrégats est propre au
+  pod ; après un changement de topologie, un agrégat périmé échoue une fois puis Axon l'évince.

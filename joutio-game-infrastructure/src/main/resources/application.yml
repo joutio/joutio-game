@@ -33,4 +33,4 @@ joutio:
       game-flow-saga:
         segments: 2
       game-projection:
-        segments: 2
+        segments: 4

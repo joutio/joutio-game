@@ -13,6 +13,7 @@ import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.GameStatus;
 import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.GameQuery.GetGameQuery;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.axonframework.queryhandling.QueryUpdateEmitter;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -36,7 +37,7 @@ class GameProjectionTest {
 
     private final GameRepositoryPort games = mock(GameRepositoryPort.class);
     private final QueryUpdateEmitter emitter = mock(QueryUpdateEmitter.class);
-    private final GameProjection projection = new GameProjection(games, emitter);
+    private final GameProjection projection = new GameProjection(games, emitter, new SimpleMeterRegistry());
 
     @Test
     void createsTheGameAtTheCreationSequence() {

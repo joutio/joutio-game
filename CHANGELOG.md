@@ -1,3 +1,9 @@
+## [0.6.0](https://github.com/joutio/joutio-game/compare/v0.5.1...v0.6.0) (2026-12-14)
+
+### Features
+
+* **game:** segment bot-player-saga for two replicas ([22e4055](https://github.com/joutio/joutio-game/commit/22e4055f185859c61dd894eb75d11a1aa548f970))
+
 ## [0.5.1](https://github.com/joutio/joutio-game/compare/v0.5.0...v0.5.1) (2026-12-14)
 
 ### Bug Fixes

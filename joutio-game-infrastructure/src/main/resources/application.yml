@@ -34,3 +34,4 @@ joutio:
         segments: 2
       game-projection:
         segments: 2
+      # bot-player-saga reste à 1 segment : l'essai HPA 1–2 réplicas a été rejeté (campagne #15).

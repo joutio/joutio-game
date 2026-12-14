@@ -34,5 +34,6 @@ joutio:
         segments: 2
       game-projection:
         segments: 2
+      # Un segment par réplica du HPA (1–2 pods) : réponses et deadlines du bot réparties elles aussi.
       bot-player-saga:
         segments: 2

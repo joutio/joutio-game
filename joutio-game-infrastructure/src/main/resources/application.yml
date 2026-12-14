@@ -34,3 +34,5 @@ joutio:
         segments: 2
       game-projection:
         segments: 2
+      bot-player-saga:
+        segments: 2

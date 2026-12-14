@@ -1,3 +1,9 @@
+## [0.5.0](https://github.com/joutio/joutio-game/compare/v0.4.0...v0.5.0) (2026-12-14)
+
+### Features
+
+* **game:** widen projection segments and count started games ([8574d3b](https://github.com/joutio/joutio-game/commit/8574d3b85e019e71396335e72624a77fd662d0ba))
+
 ## [0.4.0](https://github.com/joutio/joutio-game/compare/v0.3.1...v0.4.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES

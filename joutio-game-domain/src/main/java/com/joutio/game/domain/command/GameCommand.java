@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import java.time.Instant;
 
 public interface GameCommand {
+
     GameIdentifier gameId();
 
     /**

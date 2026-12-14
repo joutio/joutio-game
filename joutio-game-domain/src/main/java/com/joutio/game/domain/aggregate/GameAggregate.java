@@ -60,30 +60,42 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     // ── Cycle de vie ──
 
-    /** Crée la partie et la démarre : la salle a garanti la présence des deux joueurs. */
+    /**
+     * Crée la partie et la démarre : la salle a garanti la présence des deux joueurs.
+     */
     @CommandHandler
     public GameAggregate(GameCommand.CreateGameCommand command) {
         Instant createdAt = Instant.now();
         Instant firstRoundAt = createdAt.plusMillis(Rules.MATCH_INTRO_MS);
 
-        apply(new GameEvent.GameCreatedEvent(
-                command.gameId(),
-                command.topicId(),
-                command.player1Id(),
-                command.player1Name(),
-                command.player2Id(),
-                command.player2Name(),
-                command.player2Type(),
-                command.questions(),
-                command.botDifficulty(),
-                command.player1Progress(),
-                command.player2Progress(),
-                createdAt
-        ));
-        apply(new GameEvent.GameStartedEvent(command.gameId(), createdAt, firstRoundAt));
+        apply(
+                new GameEvent.GameCreatedEvent(
+                        command.gameId(),
+                        command.topicId(),
+                        command.player1Id(),
+                        command.player1Name(),
+                        command.player2Id(),
+                        command.player2Name(),
+                        command.player2Type(),
+                        command.questions(),
+                        command.botDifficulty(),
+                        command.player1Progress(),
+                        command.player2Progress(),
+                        createdAt
+                )
+        );
+        apply(
+                new GameEvent.GameStartedEvent(
+                        command.gameId(),
+                        createdAt,
+                        firstRoundAt
+                )
+        );
     }
 
-    /** Un joueur abandonne : son adversaire gagne. */
+    /**
+     * Un joueur abandonne : son adversaire gagne.
+     */
     @CommandHandler
     public void handle(GameCommand.ForfeitGameCommand command) {
         requireInProgress();
@@ -96,7 +108,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         apply(ended(winner.getPlayerId(), forfeitedAt));
     }
 
-    /** Clôt la partie au score : après la dernière manche, ou à l'expiration. */
+    /**
+     * Clôt la partie au score : après la dernière manche, ou à l'expiration.
+     */
     @CommandHandler
     public void handle(GameCommand.EndGameCommand command) {
         requireInProgress();
@@ -104,7 +118,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         apply(ended(winnerByScore(), Instant.now()));
     }
 
-    /** Annule la partie sans vainqueur ; sans effet sur une partie déjà terminée ou annulée. */
+    /**
+     * Annule la partie sans vainqueur ; sans effet sur une partie déjà terminée ou annulée.
+     */
     @CommandHandler
     public void handle(GameCommand.CancelGameCommand command) {
         if (isOver()) {
@@ -116,7 +132,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
 
     // ── Manches ──
 
-    /** Affiche la question de la manche courante ; les réponses seront révélées à {@code revealAt}. */
+    /**
+     * Affiche la question de la manche courante ; les réponses seront révélées à {@code revealAt}.
+     */
     @CommandHandler
     public void handle(GameCommand.StartRoundCommand command) {
         requireInProgress();
@@ -129,7 +147,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         apply(new GameEvent.RoundStartedEvent(gameId, currentRound, shownAt, revealAt));
     }
 
-    /** Révèle les réponses et arme le chrono. */
+    /**
+     * Révèle les réponses et arme le chrono.
+     */
     @CommandHandler
     public void handle(GameCommand.RevealQuestionCommand command) {
         requireInProgress();
@@ -180,7 +200,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         }
     }
 
-    /** Clôt la manche courante. */
+    /**
+     * Clôt la manche courante.
+     */
     @CommandHandler
     public void handle(GameCommand.CloseRoundCommand command) {
         requireInProgress();
@@ -308,7 +330,9 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         }
     }
 
-    /** Le temps retenu de la réponse, si elle tient dans le chrono et sa grâce. */
+    /**
+     * Le temps retenu de la réponse, si elle tient dans le chrono et sa grâce.
+     */
     private long requireInTime(RoundEntity round, Instant receivedAt, @Nullable Long clientElapsedMs) {
         long serverElapsedMs = Duration.between(round.getRevealedAt(), receivedAt).toMillis();
         long retainedMs = Rules.retainedAnswerMs(clientElapsedMs, serverElapsedMs);

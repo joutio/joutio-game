@@ -1,3 +1,9 @@
+## [0.6.1](https://github.com/joutio/joutio-game/compare/v0.6.0...v0.6.1) (2026-12-14)
+
+### Bug Fixes
+
+* **game:** document bot-player-saga segment split ([c948f6e](https://github.com/joutio/joutio-game/commit/c948f6e1fb7867d38ed56fed33ab0a81e8ed2818))
+
 ## [0.6.0](https://github.com/joutio/joutio-game/compare/v0.5.1...v0.6.0) (2026-12-14)
 
 ### Features

@@ -1,3 +1,13 @@
+## [0.6.3](https://github.com/joutio/joutio-game/compare/v0.6.2...v0.6.3) (2026-12-14)
+
+### Bug Fixes
+
+* **game:** keep single-segment bot-player-saga after HPA trial ([89f509d](https://github.com/joutio/joutio-game/commit/89f509d77206b994c170ead2d448ad251d1e1c7f))
+
+### Reverts
+
+* **game:** keep bot-player-saga single-segment ([1e9eac7](https://github.com/joutio/joutio-game/commit/1e9eac7e90fd690decd95b9f0b166248a1481062))
+
 ## [0.6.2](https://github.com/joutio/joutio-game/compare/v0.6.1...v0.6.2) (2026-12-14)
 
 ### Bug Fixes

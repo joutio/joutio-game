@@ -1,3 +1,9 @@
+## [0.6.6](https://github.com/joutio/joutio-game/compare/v0.6.5...v0.6.6) (2026-12-15)
+
+### Bug Fixes
+
+* **deps:** bump joutio-parent to 0.8.1 ([e51dae6](https://github.com/joutio/joutio-game/commit/e51dae67090830503db8d91370865faad8b7ed9b))
+
 ## [0.6.5](https://github.com/joutio/joutio-game/compare/v0.6.4...v0.6.5) (2026-12-15)
 
 ### Bug Fixes

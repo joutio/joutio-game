@@ -1,3 +1,9 @@
+## [0.6.4](https://github.com/joutio/joutio-game/compare/v0.6.3...v0.6.4) (2026-12-15)
+
+### Performance Improvements
+
+* **game:** batch projection reads and writes ([fd3b6b8](https://github.com/joutio/joutio-game/commit/fd3b6b8b3355a181b2c7fb9bc5e8ecf42463b4ec))
+
 ## [0.6.3](https://github.com/joutio/joutio-game/compare/v0.6.2...v0.6.3) (2026-12-14)
 
 ### Bug Fixes

@@ -76,7 +76,9 @@ Compteur `joutio_game_started_total{opponent}`.
 Persistance, une ligne par fait lu (`V4`) : `game_entry` (partie, `last_scheduled_at` pour le balayeur),
 `game_participant` (un joueur vu de son côté : adversaire, score, issue `GameOutcome` ; table `@Searchable` de son
 historique), `round_entry` (question figée à la création, contenus localisés, sans repli de langue),
-`round_answer`. Méthodes dérivées seulement, aucune `@Query`.
+`round_answer`. Méthodes dérivées seulement, aucune `@Query`. La projection relit et réécrit la partie entière à chaque événement :
+`application.yml` charge les collections par lots (`default_batch_fetch_size`) et envoie les écritures par lots
+(`jdbc.batch_size`, `order_inserts`, `order_updates`).
 
 | Requête | Usage |
 |---|---|
@@ -105,7 +107,8 @@ mvn -pl joutio-game-infrastructure test
 - 3 deadlines par manche : c'est le principal coût sous charge (`stress-test/INFRA.md`).
 - `game-flow-saga` et `game-projection` restent à 2 segments chacun (4 segments sur `game-projection` saturent le
   heap de 179 Mo en SerialGC dès 50 VU : GC thrash ; essai HPA 1–2 et `bot-player-saga` à 2 segments rejeté en
-  campagne #15 : rééquilibrage ~5 min, `pi-node2` saturé, SLO dégradés) et sont segmentés (`application.yml`,
+  campagne #15 : rééquilibrage ~5 min, `pi-node2` saturé, SLO dégradés ; depuis, une réplique à 2 cœurs, heap à 50 %
+  de la limite) et sont segmentés (`application.yml`,
   [axon](../../docs/backend/axon.md#segments-et-répliques)) : le nombre de segments est posé à la création du token,
   un changement n'atteint une base existante qu'après split/reset du token store. Le cache d'agrégats est propre au
   pod ; après un changement de topologie, un agrégat périmé échoue une fois puis Axon l'évince.

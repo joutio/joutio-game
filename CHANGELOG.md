@@ -1,3 +1,9 @@
+## [0.7.1](https://github.com/joutio/joutio-game/compare/v0.7.0...v0.7.1) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** pin the published domain releases ([f28e368](https://github.com/joutio/joutio-game/commit/f28e3683d49b31d94e001f2702271d904bf9641f))
+
 ## [0.7.0](https://github.com/joutio/joutio-game/compare/v0.6.6...v0.7.0) (2026-12-23)
 
 ### ⚠ BREAKING CHANGES

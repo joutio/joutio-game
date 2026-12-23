@@ -25,7 +25,7 @@
         <dependency>
             <groupId>com.joutio</groupId>
             <artifactId>joutio-player-domain</artifactId>
-            <version>0.4.4</version>
+            <version>0.5.0</version>
             <scope>compile</scope>
         </dependency>
 

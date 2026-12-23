@@ -1,9 +1,9 @@
 package com.joutio.game.application.handler.event;
 
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.model.CancelReason;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.Game;
 import com.joutio.identity.domain.event.UserEvent.UserAccountDeletedEvent;
 import org.axonframework.commandhandling.gateway.CommandGateway;

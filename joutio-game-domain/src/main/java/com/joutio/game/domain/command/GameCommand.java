@@ -15,7 +15,6 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
 import org.jmolecules.architecture.cqrs.Command;
 import org.jspecify.annotations.Nullable;
 
-import java.time.Instant;
 
 public interface GameCommand {
 
@@ -95,7 +94,8 @@ public interface GameCommand {
     /**
      * Réponse d'un joueur à la manche {@code round}. Idempotente : un renvoi (réseau instable) pour une manche à
      * laquelle le joueur a déjà répondu est sans effet ; une autre manche que la courante est refusée
-     * ({@code RoundMismatchProblem}), un renvoi tardif n'atteint donc jamais la manche suivante.
+     * ({@code RoundMismatchProblem}), un renvoi tardif n'atteint donc jamais la manche suivante. La réception est
+     * datée par le handler.
      */
     @Command
     record AnswerQuestionCommand(
@@ -103,8 +103,6 @@ public interface GameCommand {
             PlayerIdentifier playerId,
             RoundIdentifier round,
             Choice choice,
-            /** Réception par le BFF ; pour le bot, l'instant prévu de sa réponse. */
-            Instant timestamp,
             /**
              * Temps de réflexion mesuré par le client depuis l'affichage réel des réponses (ms), {@code null} s'il
              * ne l'envoie pas : le temps serveur fait alors foi ({@link Rules#retainedAnswerMs}).

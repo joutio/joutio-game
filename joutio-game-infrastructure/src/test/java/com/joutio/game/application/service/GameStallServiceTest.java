@@ -1,9 +1,9 @@
 package com.joutio.game.application.service;
 
-import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.command.GameCommand;
+import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.model.CancelReason;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.Test;
 

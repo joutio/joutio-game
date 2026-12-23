@@ -1,7 +1,6 @@
 package com.joutio.game.application.saga;
 
 import com.joutio.game.GameFixtures;
-import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.identifier.GameIdentifier;
@@ -11,6 +10,7 @@ import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.model.BotDifficulty;
 import com.joutio.game.domain.model.CancelReason;
 import com.joutio.game.domain.model.Choice;
+import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.Rules;
 import org.axonframework.commandhandling.CommandMessage;
@@ -51,10 +51,10 @@ class BotPlayerSagaTest {
                                 || !(commands.getFirst().getPayload() instanceof GameCommand.AnswerQuestionCommand answer)) {
                             return false;
                         }
-                        long delayMs = Duration.between(revealedAt, answer.timestamp()).toMillis();
+                        Long delayMs = answer.clientElapsedMs();
                         return answer.playerId().equals(BOT)
                                 && answer.round() == RoundIdentifier.ROUND_1
-                                && answer.clientElapsedMs() == null
+                                && delayMs != null
                                 && delayMs >= BotDifficulty.HARD.minAnswerDelayMillis()
                                 && delayMs <= BotDifficulty.HARD.maxAnswerDelayMillis();
                     }

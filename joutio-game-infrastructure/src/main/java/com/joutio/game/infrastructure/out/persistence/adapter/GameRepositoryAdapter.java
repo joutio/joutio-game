@@ -1,5 +1,6 @@
 package com.joutio.game.infrastructure.out.persistence.adapter;
 
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.QuestionIdentifier;
@@ -7,7 +8,6 @@ import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.model.GameStatus;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.RoundStatus;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.query.GameOutcome;
 import com.joutio.game.domain.query.HeadToHead;
@@ -114,7 +114,7 @@ public class GameRepositoryAdapter implements GameRepositoryPort {
             sorts.add(MOST_RECENT_FIRST);
         }
 
-        return history.findAll(new SearchRequest(filters, sorts, request.page()))
+        return history.findAll(new SearchRequest(request.query(), filters, sorts, request.page()))
                 .map(participant -> GameJpaEntityMapper.toDomain(participant.getGame()));
     }
 

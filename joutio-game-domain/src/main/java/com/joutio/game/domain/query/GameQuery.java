@@ -16,8 +16,18 @@ public interface GameQuery {
     record GetGameQuery(GameIdentifier gameId) implements GameQuery {
     }
 
-    /** Parties en cours du joueur ({@code List<Game>}), les plus récentes d'abord. Lue une fois. */
+    /**
+     * Parties en cours du joueur ({@code List<Game>}), les plus récentes d'abord. Lecture seule : la veille passe par
+     * {@link WatchGamesQuery}.
+     */
     record GetActiveGamesQuery(PlayerIdentifier playerId) implements GameQuery {
+    }
+
+    /**
+     * Veille des parties du joueur : aucune valeur initiale ({@code null}), puis chaque partie du joueur créée ou dont
+     * le statut change ({@link Game}) ; le déroulé des manches n'y passe pas.
+     */
+    record WatchGamesQuery(PlayerIdentifier playerId) implements GameQuery {
     }
 
     /** Bilan des duels terminés de {@code playerId} contre {@code againstId} ({@link HeadToHead}). */

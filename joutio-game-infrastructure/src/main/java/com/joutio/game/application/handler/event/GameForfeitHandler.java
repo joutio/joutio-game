@@ -1,8 +1,8 @@
 package com.joutio.game.application.handler.event;
 
-import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.command.GameCommand;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.player.domain.event.PlayerPresenceEvent.PlayerWentOfflineEvent;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.config.ProcessingGroup;

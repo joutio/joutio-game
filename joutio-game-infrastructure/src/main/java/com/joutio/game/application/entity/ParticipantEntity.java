@@ -1,12 +1,11 @@
-package com.joutio.game.domain.entity;
+package com.joutio.game.application.entity;
 
-import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.application.aggregate.GameAggregate;
 import com.joutio.game.domain.identifier.ParticipantIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.model.PlayerName;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.Rules;
-
-import com.joutio.game.domain.aggregate.GameAggregate;
 import lombok.Getter;
 import org.jmolecules.ddd.types.Entity;
 

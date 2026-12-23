@@ -15,6 +15,7 @@ import java.time.Instant;
  * n'anime qu'en direction de ces instants — il ne duplique aucune durée d'animation.
  */
 public sealed interface GameEvent extends DomainEvent {
+
     GameIdentifier gameId();
 
     record GameCreatedEvent(

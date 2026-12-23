@@ -20,6 +20,16 @@ public enum RoundIdentifier implements Identifier {
         this.bonus = bonus;
     }
 
+    /** Le numéro de la manche, de 1 à 7. */
+    public int number() {
+        return ordinal() + 1;
+    }
+
+    /** La manche de ce numéro, de 1 à 7. */
+    public static RoundIdentifier ofNumber(int number) {
+        return values()[number - 1];
+    }
+
     /** La manche suivante, {@code null} après la dernière. */
     public RoundIdentifier next() {
         RoundIdentifier[] all = values();

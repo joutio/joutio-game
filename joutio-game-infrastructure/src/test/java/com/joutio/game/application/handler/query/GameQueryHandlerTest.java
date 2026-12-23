@@ -1,14 +1,14 @@
 package com.joutio.game.application.handler.query;
 
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.QuestionIdentifier;
 import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.game.domain.query.Game;
+import com.joutio.game.domain.query.GameQuery;
 import com.joutio.microservice.core.infrastructure.in.api.request.SearchRequest;
 import com.joutio.microservice.core.infrastructure.in.api.response.SearchResponse;
-import com.joutio.game.domain.query.Game;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
-import com.joutio.game.domain.query.GameQuery;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -51,7 +51,7 @@ class GameQueryHandlerTest {
 
     @Test
     void playerHistoryDelegatesTheSearch() {
-        SearchRequest request = new SearchRequest(List.of(), List.of(), null);
+        SearchRequest request = SearchRequest.of(List.of(), List.of(), null);
         SearchResponse<Game> page = new SearchResponse<>(List.of(), 0, 20, 0, 0, List.of(), true, true, true);
         when(repository.findPlayerHistory(new PlayerIdentifier("me"), request)).thenReturn(page);
 

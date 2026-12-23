@@ -1,10 +1,9 @@
-package com.joutio.game.domain.entity;
+package com.joutio.game.application.entity;
 
+import com.joutio.game.application.aggregate.GameAggregate;
 import com.joutio.game.domain.identifier.QuestionIdentifier;
 import com.joutio.game.domain.model.Choice;
 import com.joutio.game.domain.model.QuestionSnapshot;
-
-import com.joutio.game.domain.aggregate.GameAggregate;
 import lombok.Getter;
 import org.jmolecules.ddd.types.Entity;
 

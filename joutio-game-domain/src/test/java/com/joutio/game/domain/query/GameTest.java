@@ -45,7 +45,6 @@ class GameTest {
     @Test
     void startsWithOneRoundPerQuestionAtTheCreationSequence() {
         Game game = created();
-
         assertEquals(0, game.version());
         assertEquals(GameStatus.IN_PROGRESS, game.status());
         assertEquals(Rules.TOTAL_ROUNDS, game.rounds().size());

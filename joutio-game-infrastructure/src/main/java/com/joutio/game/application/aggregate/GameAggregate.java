@@ -1,21 +1,22 @@
-package com.joutio.game.domain.aggregate;
+package com.joutio.game.application.aggregate;
 
+import com.joutio.game.application.entity.ParticipantEntity;
+import com.joutio.game.application.entity.QuestionEntity;
+import com.joutio.game.application.entity.RoundEntity;
 import com.joutio.game.domain.command.GameCommand;
-import com.joutio.game.domain.entity.ParticipantEntity;
-import com.joutio.game.domain.entity.QuestionEntity;
-import com.joutio.game.domain.entity.RoundEntity;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.exception.GameProblems;
 import com.joutio.game.domain.identifier.GameIdentifier;
-import com.joutio.game.domain.model.GameStatus;
+import com.joutio.game.domain.identifier.ParticipantIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.game.domain.model.GameStatus;
 import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.RoundStatus;
-import com.joutio.game.domain.identifier.RoundIdentifier;
 import com.joutio.game.domain.model.Rules;
-import com.joutio.game.domain.identifier.ParticipantIdentifier;
-import com.joutio.game.domain.identifier.TopicIdentifier;
 import org.axonframework.commandhandling.CommandHandler;
+import org.axonframework.eventhandling.GenericEventMessage;
 import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.spring.stereotype.Aggregate;
@@ -65,7 +66,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
      */
     @CommandHandler
     public GameAggregate(GameCommand.CreateGameCommand command) {
-        Instant createdAt = Instant.now();
+        Instant createdAt = GenericEventMessage.clock.instant();
         Instant firstRoundAt = createdAt.plusMillis(Rules.MATCH_INTRO_MS);
 
         apply(
@@ -102,7 +103,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         ParticipantEntity forfeiter = requireParticipant(command.playerId());
 
         ParticipantEntity winner = participant(forfeiter.getId().opponent());
-        Instant forfeitedAt = Instant.now();
+        Instant forfeitedAt = GenericEventMessage.clock.instant();
 
         apply(new GameEvent.GameForfeitedEvent(gameId, forfeiter.getPlayerId(), forfeitedAt));
         apply(ended(winner.getPlayerId(), forfeitedAt));
@@ -115,7 +116,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
     public void handle(GameCommand.EndGameCommand command) {
         requireInProgress();
 
-        apply(ended(winnerByScore(), Instant.now()));
+        apply(ended(winnerByScore(), GenericEventMessage.clock.instant()));
     }
 
     /**
@@ -127,7 +128,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
             return;
         }
 
-        apply(new GameEvent.GameCancelledEvent(gameId, command.reason(), Instant.now()));
+        apply(new GameEvent.GameCancelledEvent(gameId, command.reason(), GenericEventMessage.clock.instant()));
     }
 
     // ── Manches ──
@@ -141,7 +142,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         RoundEntity round = round(currentRound);
         requireStartable(round);
 
-        Instant shownAt = Instant.now();
+        Instant shownAt = GenericEventMessage.clock.instant();
         Instant revealAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
         apply(new GameEvent.RoundStartedEvent(gameId, currentRound, shownAt, revealAt));
@@ -156,7 +157,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         RoundEntity round = round(currentRound);
         requireRevealable(round);
 
-        Instant revealedAt = Instant.now();
+        Instant revealedAt = GenericEventMessage.clock.instant();
         Instant answerDeadlineAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS);
 
         apply(new GameEvent.QuestionRevealedEvent(gameId, currentRound, revealedAt, answerDeadlineAt));
@@ -175,7 +176,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
             return;
         }
         requireAnswerable(round);
-        long retainedMs = requireInTime(round, command.timestamp(), command.clientElapsedMs());
+        long retainedMs = requireInTime(round, GenericEventMessage.clock.instant(), command.clientElapsedMs());
 
         Instant answeredAt = round.getRevealedAt().plusMillis(retainedMs);
 
@@ -210,7 +211,7 @@ public class GameAggregate implements AggregateRoot<GameAggregate, GameIdentifie
         requireAnswerable(round);
 
         RoundIdentifier nextRound = currentRound.next();
-        Instant closedAt = Instant.now();
+        Instant closedAt = GenericEventMessage.clock.instant();
         Instant nextRoundAt = null;
         if (nextRound != null) {
             nextRoundAt = closedAt.plusMillis(Rules.ROUND_TRANSITION_MS);

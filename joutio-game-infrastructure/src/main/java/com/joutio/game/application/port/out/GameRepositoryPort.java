@@ -1,4 +1,4 @@
-package com.joutio.game.domain.port.out;
+package com.joutio.game.application.port.out;
 
 import com.joutio.game.domain.identifier.GameIdentifier;
 import com.joutio.game.domain.identifier.PlayerIdentifier;

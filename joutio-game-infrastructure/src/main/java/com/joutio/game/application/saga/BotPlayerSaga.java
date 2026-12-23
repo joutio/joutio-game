@@ -27,7 +27,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Le bot joue comme un joueur : à chaque révélation, il tire sa réponse ({@link BotAnswer}) et l'envoie en
- * {@code AnswerQuestionCommand} à l'instant tiré. La partie ne sait pas qu'il est un bot.
+ * {@code AnswerQuestionCommand} à l'instant tiré, avec son temps de réflexion comme temps mesuré d'un client : le
+ * retard d'une échéance ne lui coûte rien. La partie ne sait pas qu'il est un bot.
  *
  * <p>Une saga ne se rejoue pas : le tirage n'est fait qu'une fois, et la réponse est gardée dans son état jusqu'à son
  * envoi.</p>
@@ -98,8 +99,7 @@ public class BotPlayerSaga {
                 botId,
                 answer.round(),
                 answer.choice(),
-                answer.answerAt(),
-                null
+                answer.thinkingMs()
         ));
     }
 

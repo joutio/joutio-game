@@ -144,6 +144,11 @@ public record Game(
         return GameOutcome.LOSS;
     }
 
+    /** Vrai si {@code playerId} joue la partie. */
+    public boolean involves(PlayerIdentifier playerId) {
+        return participants.stream().anyMatch(participant -> participant.playerId().equals(playerId));
+    }
+
     /** Le joueur {@code participantId}. */
     public GameParticipant participant(ParticipantIdentifier participantId) {
         return participants.stream()

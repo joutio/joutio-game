@@ -1,7 +1,7 @@
 package com.joutio.game.application.handler.query;
 
+import com.joutio.game.application.port.out.GameRepositoryPort;
 import com.joutio.game.domain.identifier.QuestionIdentifier;
-import com.joutio.game.domain.port.out.GameRepositoryPort;
 import com.joutio.game.domain.query.Game;
 import com.joutio.game.domain.query.GameQuery;
 import com.joutio.game.domain.query.HeadToHead;
@@ -31,6 +31,12 @@ public class GameQueryHandler {
     @QueryHandler
     public List<Game> handle(GameQuery.GetActiveGamesQuery query) {
         return games.findInProgressGames(query.playerId());
+    }
+
+    /** Veille : aucune valeur initiale, seuls les changements suivants sont poussés. */
+    @QueryHandler
+    public @Nullable Game handle(GameQuery.WatchGamesQuery query) {
+        return null;
     }
 
     @QueryHandler

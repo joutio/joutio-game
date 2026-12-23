@@ -1,16 +1,16 @@
 package com.joutio.game.application.saga;
 
-import com.joutio.game.domain.model.Choice;
 import com.joutio.game.GameFixtures;
-import com.joutio.game.domain.model.PlayerName;
-import com.joutio.game.domain.identifier.GameIdentifier;
-import com.joutio.game.domain.identifier.PlayerIdentifier;
-import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
-import com.joutio.game.domain.model.BotDifficulty;
-import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
 import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
+import com.joutio.game.domain.model.BotDifficulty;
+import com.joutio.game.domain.model.Choice;
+import com.joutio.game.domain.model.PlayerName;
+import com.joutio.game.domain.model.PlayerType;
 import com.joutio.game.domain.model.Rules;
 import org.axonframework.test.saga.SagaTestFixture;
 import org.junit.jupiter.api.Test;

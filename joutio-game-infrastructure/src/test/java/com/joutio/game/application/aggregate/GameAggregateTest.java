@@ -1,29 +1,28 @@
-package com.joutio.game.domain.aggregate;
-
-import com.joutio.game.domain.identifier.GameIdentifier;
-import com.joutio.game.domain.identifier.PlayerIdentifier;
-import com.joutio.game.domain.identifier.QuestionIdentifier;
-import com.joutio.game.domain.identifier.TopicIdentifier;
+package com.joutio.game.application.aggregate;
 
 import com.joutio.axon.test.JoutioAxonMatchers;
 import com.joutio.game.domain.command.GameCommand;
 import com.joutio.game.domain.event.GameEvent;
 import com.joutio.game.domain.exception.GameProblems;
 import com.joutio.game.domain.exception.GameValueProblems;
+import com.joutio.game.domain.identifier.GameIdentifier;
+import com.joutio.game.domain.identifier.PlayerIdentifier;
+import com.joutio.game.domain.identifier.QuestionIdentifier;
+import com.joutio.game.domain.identifier.RoundIdentifier;
+import com.joutio.game.domain.identifier.TopicIdentifier;
 import com.joutio.game.domain.model.BotDifficulty;
+import com.joutio.game.domain.model.Choice;
 import com.joutio.game.domain.model.GameQuestions;
 import com.joutio.game.domain.model.MediaUrl;
 import com.joutio.game.domain.model.PlayerName;
-import com.joutio.game.domain.model.QuestionAnswers;
-import com.joutio.game.domain.model.QuestionContents;
-import com.joutio.game.domain.model.QuestionText;
-import com.joutio.game.domain.model.PlayerType;
-import com.joutio.game.domain.model.QuestionSnapshot;
-import com.joutio.game.domain.model.Choice;
-import com.joutio.game.domain.model.QuestionContent;
-import com.joutio.game.domain.identifier.RoundIdentifier;
-import com.joutio.game.domain.model.Rules;
 import com.joutio.game.domain.model.PlayerProgressSnapshot;
+import com.joutio.game.domain.model.PlayerType;
+import com.joutio.game.domain.model.QuestionAnswers;
+import com.joutio.game.domain.model.QuestionContent;
+import com.joutio.game.domain.model.QuestionContents;
+import com.joutio.game.domain.model.QuestionSnapshot;
+import com.joutio.game.domain.model.QuestionText;
+import com.joutio.game.domain.model.Rules;
 import com.joutio.microservice.core.domain.model.i18n.Language;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,8 +98,9 @@ class GameAggregateTest {
         Instant shownAt = Instant.now();
 
         fixture.given(concat(created(), roundStarted(shownAt)))
+                .andGivenCurrentTime(shownAt.plusMillis(500))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, shownAt.plusMillis(500), null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, null))
                 .expectException(GameProblems.RoundNotRevealedProblem.class);
     }
 
@@ -155,8 +155,9 @@ class GameAggregateTest {
         Instant answeredAt = revealedAt.plusSeconds(2);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
+                .andGivenCurrentTime(answeredAt)
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, answeredAt, null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, null))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {
@@ -209,8 +210,9 @@ class GameAggregateTest {
         Instant receivedAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS + Rules.ANSWER_GRACE_MS + 1);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
+                .andGivenCurrentTime(receivedAt)
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, 5_000L))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, 5_000L))
                 .expectException(GameProblems.AnswerAfterDeadlineProblem.class);
     }
 
@@ -221,15 +223,17 @@ class GameAggregateTest {
         Instant receivedAt = revealedAt.plusMillis(Rules.ANSWER_WINDOW_MS + 500);
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt)))
+                .andGivenCurrentTime(receivedAt)
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, Rules.ANSWER_WINDOW_MS + 300))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, Rules.ANSWER_WINDOW_MS + 300))
                 .expectException(GameProblems.AnswerAfterDeadlineProblem.class);
     }
 
     private void assertAnsweredIn(Instant revealedAt, Instant receivedAt, Long clientElapsedMs, int expectedMs) {
         fixture.given(concat(created(), roundStarted(revealedAt.minusMillis(Rules.QUESTION_REVEAL_MS)), revealed(revealedAt)))
+                .andGivenCurrentTime(receivedAt)
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, receivedAt, clientElapsedMs))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, clientElapsedMs))
                 .expectEventsMatching(JoutioAxonMatchers.hasPayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {
@@ -248,8 +252,9 @@ class GameAggregateTest {
         fixture.given(concat(created(), roundStarted(shownAt), revealed(revealedAt),
                         new GameEvent.QuestionAnsweredEvent(GAME_ID, RoundIdentifier.ROUND_1, questions().of(RoundIdentifier.ROUND_1).questionId(),
                                 PLAYER_1, PlayerType.HUMAN, Choice.A, true, revealedAt.plusSeconds(2), 18, 2000)))
+                .andGivenCurrentTime(revealedAt.plusSeconds(3))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, revealedAt.plusSeconds(3), null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_1, Choice.A, null))
                 .expectNoEvents();
     }
 
@@ -259,8 +264,9 @@ class GameAggregateTest {
         Instant shownAt = Instant.now();
 
         fixture.given(concat(created(), roundStarted(shownAt), revealed(shownAt.plusMillis(Rules.QUESTION_REVEAL_MS))))
+                .andGivenCurrentTime(shownAt.plusSeconds(4))
                 .when(new GameCommand.AnswerQuestionCommand(
-                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_2, Choice.A, shownAt.plusSeconds(4), null))
+                        GAME_ID, PLAYER_1, RoundIdentifier.ROUND_2, Choice.A, null))
                 .expectException(GameProblems.RoundMismatchProblem.class);
     }
 
@@ -270,8 +276,9 @@ class GameAggregateTest {
         Instant revealedAt = shownAt.plusMillis(Rules.QUESTION_REVEAL_MS);
 
         fixture.given(concat(created(PlayerType.BOT, BotDifficulty.NORMAL), roundStarted(shownAt), revealed(revealedAt)))
-                .when(new GameCommand.AnswerQuestionCommand(GAME_ID, PLAYER_2, RoundIdentifier.ROUND_1, Choice.B,
-                        revealedAt.plusSeconds(2), null))
+                .andGivenCurrentTime(revealedAt.plusSeconds(2))
+                .when(new GameCommand.AnswerQuestionCommand(
+                        GAME_ID, PLAYER_2, RoundIdentifier.ROUND_1, Choice.B, null))
                 .expectEventsMatching(JoutioAxonMatchers.singlePayloadMatching(
                         GameEvent.QuestionAnsweredEvent.class,
                         e -> {

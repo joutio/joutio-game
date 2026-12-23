@@ -40,12 +40,13 @@ Service de référence du [standard](../../docs/backend/standard-service.md) (AD
   3. réponses (`AnswerQuestionCommand(round)`, idempotente : un renvoi pour une manche déjà répondue est sans effet,
      une autre manche → `RoundMismatchProblem`).
      **Temps retenu** (`Rules.retainedAnswerMs`) : `clientElapsedMs` (mesuré par le client depuis l'affichage des
-     réponses) borné entre 250 ms et le temps serveur (révélation → réception par le BFF) ; sans lui, le temps
-     serveur. La latence montante ne coûte rien au joueur et une triche ne gagne pas plus que sa latence. Réponse reçue
+     réponses) borné entre 250 ms et le temps serveur (révélation → réception par game, datée par le handler : la
+     commande ne porte aucun instant) ; sans lui, le temps serveur. La latence montante ne coûte rien au joueur et une triche ne gagne pas plus que sa latence. Réponse reçue
      après `answerDeadlineAt` + 1 s (`ANSWER_GRACE_MS`), ou dont le temps retenu dépasse `ANSWER_WINDOW_MS` →
      `AnswerAfterDeadlineProblem`. Le bot répond par `BotPlayerSaga` : à la révélation elle
      tire sa réponse (`BotAnswer.draw`, selon la difficulté) et planifie `BOT_ANSWERS`, qui envoie
-     `AnswerQuestionCommand` ;
+     `AnswerQuestionCommand` avec son temps de réflexion comme temps mesuré d'un client (le retard d'une échéance ne
+     lui coûte rien) ;
   4. `ROUND_EXPIRED` à `answerDeadlineAt` + la grâce d'1 s envoie `ExpireRoundCommand(round)` : l'agrégat enregistre une réponse vide pour chaque
      participant qui n'a pas répondu, comptée fausse. Cette commande est idempotente et sans effet hors de la manche
      courante ;
@@ -68,7 +69,9 @@ Service de référence du [standard](../../docs/backend/standard-service.md) (AD
 
 Les lectures renvoient le record servi `Game` (`@QueryModel`, `domain/query`), tel que `GameProjection` le tient :
 chaque `GameEvent` s'y applique (`Game.apply(event, séquence)`, `version` = séquence), puis la projection pousse
-la partie entière aux abonnés de `GetGameQuery` de la même partie, au commit. `Game` liste ses
+la partie entière aux abonnés de `GetGameQuery` de la même partie, au commit. `WatchGamesQuery(playerId)` est une
+veille (aucune valeur initiale) : la projection n'y pousse une partie qu'à sa création et à chaque changement de
+statut (fin, annulation), jamais le déroulé des manches ; le fil du BFF en tire son signal `GAMES`. `Game` liste ses
 participants (`GameParticipant`) et ses manches (`GameRound`, réponses `RoundAnswer` par participant).
 
 Compteur `joutio_game_started_total{opponent}`.
@@ -82,7 +85,7 @@ historique), `round_entry` (question figée à la création, contenus localisés
 
 | Requête | Usage |
 |---|---|
-| `GetGameQuery(gameId)` | **requête vivante** (`game` au catalogue du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis la partie à chaque changement |
+| `GetGameQuery(gameId)` | **requête d'abonnement** (canal de jeu du BFF) : la partie, `null` tant que la projection ne l'a pas écrite, puis la partie à chaque changement |
 | `GetActiveGamesQuery(playerId)` | `List<Game>` des parties `IN_PROGRESS` du joueur, les plus récentes d'abord ; lue une fois |
 | `GetPlayerHistoryQuery(playerId, SearchRequest)` | historique en `SearchResponse<Game>` ; filtres `topicId`, `opponentId`, `opponentType`, `outcome` (vu du joueur) ; tris `createdAt` (défaut, décroissant), `score` |
 | `GetHeadToHeadQuery(playerId, againstId)` | bilan des duels terminés entre deux joueurs (`HeadToHead`) |

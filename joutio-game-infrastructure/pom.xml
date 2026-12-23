@@ -34,6 +34,7 @@
             <groupId>com.joutio</groupId>
             <artifactId>joutio-microservice-starter</artifactId>
         </dependency>
+
         <dependency>
             <groupId>com.joutio</groupId>
             <artifactId>joutio-identity-domain</artifactId>

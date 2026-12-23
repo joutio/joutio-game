@@ -1,3 +1,15 @@
+## [0.7.0](https://github.com/joutio/joutio-game/compare/v0.6.6...v0.7.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+* domain contracts reshaped; schema reset (V1 only).
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SY4koa9iWd37JKs7uutTNQ
+
+### Features
+
+* serve per-player game reads and keep scores live on every answer ([64fe227](https://github.com/joutio/joutio-game/commit/64fe22788b33cd995c6cecf670f8c8b0d9eac4db))
+
 ## [0.6.6](https://github.com/joutio/joutio-game/compare/v0.6.5...v0.6.6) (2026-12-15)
 
 ### Bug Fixes
